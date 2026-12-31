@@ -59,6 +59,7 @@ async function erase(folder) {
     const others = fs.readdirSync(folder).length > 0;
     if (!others) await fs.promises.rm(folder, how);
     console.log(others ? `Erased your data. The folder stays, because it has other files: ${folder}` : `Erased your data: ${folder}`);
+    console.log('The sites are not told: some may still list this browser as connected. On WhatsApp, for example, remove it on your phone.');
     return true;
   } catch (error) {
     console.error(`Part of your data could not be erased (${error.code || error.message}): ${folder}`);

@@ -177,7 +177,7 @@ O caminho de quem acabou de instalar, pelo comando e com o navegador de verdade,
 - Ligada fora do terminal, a One Door responde ao comando, abre um site e, ao desligar, não deixa navegador, arquivo temporário nem canal. O cadastro fica. Ligar duas vezes não muda nada.
 - Ligada no terminal, ela só atende nesta máquina, avisa quando a porta está ocupada e termina com Ctrl+C.
 - Ao ligar, ela diz onde estão os dados.
-- `uninstall` desliga a One Door e tira o navegador e o nome curto. O que está em uma pasta do administrador fica, com o comando para tirá-lo. Os dados também ficam. Com `--data` eles saem, e o que não é da One Door continua na pasta.
+- `uninstall` desliga a One Door e tira o navegador e o nome curto. O que está em uma pasta do administrador fica, com o comando para tirá-lo. Os dados também ficam. Com `--data` eles saem, o que não é da One Door continua na pasta, e o comando lembra que os sites não ficam sabendo.
 - Com uma pessoa no terminal, `uninstall` pergunta antes de apagar os dados, e só um sim apaga. O navegador que outro programa usa fica.
 - No Linux, um navegador sem autorização para abrir não deixa registro da queda na conta.
 - O guia para a IA vem com o programa, e os arquivos que ele cita abrem de qualquer pasta.

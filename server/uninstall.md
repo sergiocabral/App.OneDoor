@@ -7,7 +7,7 @@ O comando `uninstall` de [onedoor.js](../onedoor.md) chama este arquivo. Ele des
 3. Desliga a One Door que usa essa pasta de dados. Se ela não desliga, para aqui.
 4. Tira o navegador, com [browser.js](./browser.md).
 5. Tira o nome curto do comando: o que `npm link` criou e um link feito à mão em uma pasta do `PATH`. Só mexe no que leva a esta cópia do programa.
-6. Apaga os dados, se foi esse o pedido.
+6. Apaga os dados, se foi esse o pedido, e lembra que os sites não ficam sabendo. Quem encerra a sessão do lado do site é a pessoa, nele ou no aplicativo dele.
 7. Mostra o que só o administrador consegue tirar e, com alguém no terminal, oferece rodar com `sudo`. No Ubuntu é a autorização do navegador. O nome curto também entra aqui, se está em uma pasta do administrador.
 
 Termina com 0 quando tirou tudo o que cabe a esta conta e com 1 quando algo não saiu, por exemplo por estar em uso. Rodar de novo tira só o que falta.

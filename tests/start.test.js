@@ -203,6 +203,7 @@ test('uninstall removes what was put outside the program, and the data only when
     fs.writeFileSync(other, '');
     const erased = await here.run('uninstall', '--data');
     assert.deepEqual([erased.code, fs.readdirSync(here.data)], [0, [path.basename(other)]], erased.out + erased.err);
+    assert.deepEqual([kept, erased].map(({ out }) => out.includes('The sites are not told')), [false, true], 'only who erases the logins hears about the sites');
     assert.doesNotMatch(erased.out, /Removed the browser/, 'it was already gone');
     if (byHand) assert.equal(exists(byHand.file), false, 'the folder is of this account again');
     fs.rmSync(other);
