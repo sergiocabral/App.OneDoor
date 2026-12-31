@@ -18,7 +18,9 @@ Termina com 0 quando tirou tudo o que cabe a esta conta e com 1 quando algo não
 | --- | --- |
 | As bibliotecas e as fontes que `setup` instalou no Linux | São pacotes do sistema, e outro programa pode ter passado a usá-las |
 | O navegador, quando outro programa da conta também usa o Playwright na mesma versão | Ele deixaria de abrir. A autorização do Ubuntu fica junto |
-| O que o próprio Chromium anota na conta: no Windows, as chaves `Software\Chrome for Testing` e `Software\Google\Chrome for Testing` do registro, e no macOS, `~/Library/Preferences/com.google.chrome.for.testing.plist` | São preferências do próprio navegador, sem nada dos sites, e valem para qualquer programa que o use |
+| As preferências do próprio navegador: no Windows, as chaves `Software\Chrome for Testing` e `Software\Google\Chrome for Testing` do registro, e no macOS, `~/Library/Preferences/com.google.chrome.for.testing.plist` | Não têm nada dos sites e valem para qualquer programa que o use |
+| No macOS, as pastas `com.google.chrome.for.testing` e `com.google.chrome.for.testing.helper` no cache do sistema, que `getconf DARWIN_USER_CACHE_DIR` mostra | O próprio macOS as cria, com cerca de 1 MB preparado para a placa de vídeo e nada dos sites |
+| O cache e os registros do npm | São do npm, que os usa em qualquer projeto |
 
 ## Regras que não são óbvias
 

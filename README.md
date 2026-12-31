@@ -89,7 +89,7 @@ npm run uninstall
 
 O comando desliga a One Door, apaga o navegador que ela baixou e tira o nome curto `onedoor`, se você o criou. Antes, mostra a pasta dos seus dados e pergunta se apaga também. Só um sim apaga: com Enter, eles ficam.
 
-No Linux, pode faltar uma parte do administrador, e o comando com `sudo` aparece na tela. No fim, apague a pasta `App.OneDoor`. O [manual da remoção](./server/uninstall.md) diz o que fica de propósito.
+No Linux, pode faltar uma parte do administrador, e o comando com `sudo` aparece na tela. No fim, apague a pasta `App.OneDoor`. Se você já a apagou, baixe de novo no mesmo lugar, rode `npm install` e depois o comando. O [manual da remoção](./server/uninstall.md) diz o que fica de propósito.
 
 ## Em um servidor
 
