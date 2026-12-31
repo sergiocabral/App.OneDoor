@@ -31,4 +31,4 @@ Tudo de que um site precisa para lembrar de alguém: `Cookies`, `Local Storage`,
 ## Regras que não são óbvias
 
 - **A lista é do que sai, não do que fica.** Uma pasta nova do Chromium continua no disco até alguém olhar para ela. O contrário poderia apagar um login. Ao mudar a versão do Chromium, o teste do grupo `browser` procura em toda a pasta de dados um texto digitado, um endereço e um usuário, e acusa o banco novo que os guardar.
-- **Uma falha não impede o fim da abertura.** O que não pôde ser apagado vai para o log, com o número do perfil e sem mais nada, e a próxima limpeza tenta de novo.
+- **Uma falha não impede o fim da abertura.** Um arquivo preso, o que só acontece no Windows, é tentado de novo por uns 5 s, sem parar o servidor. O que não pôde ser apagado vai para o log, com o número do perfil e sem mais nada, e a próxima limpeza tenta de novo.

@@ -734,7 +734,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   // Apaga uma pasta de temporários. Devolve se ela saiu mesmo do disco.
   async function erase(dir) {
     try {
-      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       return true;
     } catch (error) {
       log(`could not erase ${path.basename(dir)}: ${why(error)}`);
@@ -788,7 +788,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       const files = keeping(o);
       const erased = await erase(tempOf(o.id));
       // O navegador já parou: sai também o que ele anotou no perfil e o login não usa.
-      if (o.driver) sweep(profileOf(o.system), log);
+      if (o.driver) await sweep(profileOf(o.system), log);
       if (current === o) current = null;
       o.state = 'closed';
       o.result = result;

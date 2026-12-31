@@ -37,17 +37,17 @@ const BASES = [
 ];
 const NAMES = [...FOLDERS, ...BASES.flatMap((name) => [`Default/${name}`, `Default/${name}-journal`])];
 
-// Limpa um perfil. Só com o navegador parado. "log" recebe o que não pôde ser apagado.
-function sweep(profile, log) {
-  const erase = (file, name) => {
-    try {
-      fs.rmSync(file, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch (error) {
+// Limpa um perfil. Só com o navegador parado. "log" recebe o que não pôde ser apagado. No Windows um arquivo pode ficar preso
+// por uns segundos: as tentativas não param o servidor.
+async function sweep(profile, log) {
+  const erase = (file, name) =>
+    fs.promises.rm(file, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch((error) => {
       log(`could not erase ${name} of profile ${path.basename(profile)}: ${error.code || error.message}`);
-    }
-  };
-  for (const name of NAMES) erase(path.join(profile, name), name);
-  for (const file of jumpLists(profile)) erase(file, 'the taskbar list');
+    });
+  await Promise.all([
+    ...NAMES.map((name) => erase(path.join(profile, name), name)),
+    ...jumpLists(profile).map((file) => erase(file, 'the taskbar list')),
+  ]);
 }
 
 // O Windows guarda, em uma pasta da conta, a lista que mostra no ícone de cada programa da barra de tarefas. O navegador põe
