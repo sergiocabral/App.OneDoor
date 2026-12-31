@@ -112,7 +112,7 @@ test('in the terminal it answers only to this machine, and ends with the termina
     // Outra One Door na mesma porta não sobe, e diz como escolher outra.
     const second = await there.run('start', '--port', String(port));
     assert.deepEqual([second.code, second.out.includes(`Port ${port} is in use`) && second.out.includes(`--port ${port + 1}`)], [1, true], second.out + second.err);
-    // Ctrl+C, ou o fim do terminal. No Windows quem não está no terminal não tem como mandar isso.
+    // Ctrl+C, ou o fim do terminal. No Windows ele só chega a quem está no mesmo terminal: vale o comando, que fecha igual.
     if (process.platform === 'win32') await here.run('stop');
     else on.child.kill('SIGINT');
     assert.equal((await on.end).code, 0);

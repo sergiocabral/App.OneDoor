@@ -77,11 +77,11 @@ function kill(child) {
   } catch {}
 }
 
-// No Windows, o navegador segura o perfil até o processo principal sair, e a trava some com ele. Em uma máquina ocupada isso leva
-// segundos: limpar o perfil ou abri-lo de novo antes falharia.
+// No Windows, o navegador segura o perfil até o processo principal sair, e a trava some com ele. Se o processo da abertura caiu
+// antes, com a máquina ocupada, isso já levou 28 s: limpar o perfil ou abri-lo de novo antes falharia.
 async function released(profile) {
   if (!WINDOWS || !profile) return;
-  for (let i = 0; i < 200 && fs.existsSync(path.join(profile, 'lockfile')); i++) await sleep(100);
+  for (let i = 0; i < 600 && fs.existsSync(path.join(profile, 'lockfile')); i++) await sleep(100);
 }
 
 // Inicia o processo de uma abertura e devolve como falar com ele.

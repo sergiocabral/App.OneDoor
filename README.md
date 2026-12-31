@@ -22,7 +22,7 @@ Na primeira vez, `npm start` baixa o navegador que a One Door usa. No fim ele mo
 
 - **No Linux,** pode faltar algo que só o administrador instala. `npm start` mostra o comando com `sudo`, explica e oferece rodá-lo. É uma vez só.
 - **No Windows,** o PowerShell pode recusar o `npm` por causa da regra que bloqueia scripts. Use o Prompt de Comando ou escreva `npm.cmd` no lugar de `npm`.
-- **Para desligar,** aperte Ctrl+C. O login de cada site continua guardado.
+- **Para desligar,** aperte Ctrl+C ou feche o terminal. O login de cada site continua guardado. No Windows, se o terminal perguntar se deve finalizar o arquivo em lotes, responda `S`.
 - **Para deixar ligada sem prender o terminal,** use `node onedoor.js start --background` e, para desligar, `node onedoor.js stop`.
 
 ## Usar pela página

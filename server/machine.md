@@ -55,7 +55,7 @@ O processo da abertura tem filhos: o navegador é uma dezena de processos. Nenhu
 
 O navegador que escapasse também terminaria sozinho: ele fecha quando o canal com o processo da abertura cai.
 
-No Windows, `done` ainda espera o navegador soltar o perfil, por até 20 s. A trava dele, o arquivo `lockfile`, some quando o processo principal sai. Antes disso, a limpeza do perfil falharia, e a próxima abertura o encontraria em uso.
+No Windows, `done` ainda espera o navegador soltar o perfil, por até 60 s. A trava dele, o arquivo `lockfile`, some quando o processo principal sai. Antes disso, a limpeza do perfil falharia, e a próxima abertura o encontraria em uso.
 
 Também no Windows, um auxiliar do Chromium pode ficar mais alguns segundos, e já ficou 15. Ele mede o processador logo que o navegador abre e só sai quando acaba a conta. Não segura o perfil nem os temporários, e a próxima abertura não espera por ele.
 
