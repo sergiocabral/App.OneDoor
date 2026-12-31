@@ -207,7 +207,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     await erase(tempOf(o.id));
     // Alguém pode ter fechado enquanto a pasta era limpa. Um navegador ligado agora ficaria sem dono.
     if (o.ending) throw new Refusal('opening_closed');
-    const driver = launch({ id: o.id }, (event) => o.driver === driver && heard(o, event));
+    const driver = launch({ id: o.id, profile: profileOf(system.id) }, (event) => o.driver === driver && heard(o, event));
     o.driver = driver;
     // Navegador novo: a imagem, os arquivos, o pedido e o aviso do anterior ficaram com ele. Isto vem antes de ligar o novo,
     // que já conta o que acontece enquanto liga.
@@ -734,7 +734,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   // Apaga uma pasta de temporários. Devolve se ela saiu mesmo do disco.
   async function erase(dir) {
     try {
-      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       return true;
     } catch (error) {
       log(`could not erase ${path.basename(dir)}: ${why(error)}`);
@@ -788,7 +788,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       const files = keeping(o);
       const erased = await erase(tempOf(o.id));
       // O navegador já parou: sai também o que ele anotou no perfil e o login não usa.
-      if (o.driver) sweep(profileOf(o.system), log);
+      if (o.driver) await sweep(profileOf(o.system), log);
       if (current === o) current = null;
       o.state = 'closed';
       o.result = result;

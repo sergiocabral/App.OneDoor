@@ -67,14 +67,21 @@ function usage(group) {
 function kill(child) {
   if (!child.pid) return;
   if (WINDOWS) {
-    // O Windows não tem grupo de processos: a árvore é desfeita a partir do primeiro. O navegador que escapar fecha sozinho
-    // quando o canal com o processo da abertura cai.
+    // O Windows não tem grupo de processos: a árvore é desfeita a partir do primeiro, enquanto ele está vivo. O navegador que
+    // escapar fecha sozinho quando o canal com o processo da abertura cai.
     if (child.exitCode === null) spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill());
     return;
   }
   try {
     process.kill(-child.pid, 'SIGKILL');
   } catch {}
+}
+
+// No Windows, o navegador segura o perfil até o processo principal sair, e a trava some com ele. Se o processo da abertura caiu
+// antes, com a máquina ocupada, isso já levou 28 s: limpar o perfil ou abri-lo de novo antes falharia.
+async function released(profile) {
+  if (!WINDOWS || !profile) return;
+  for (let i = 0; i < 600 && fs.existsSync(path.join(profile, 'lockfile')); i++) await sleep(100);
 }
 
 // Inicia o processo de uma abertura e devolve como falar com ele.
@@ -122,6 +129,7 @@ function launch(job, onEvent, { script, memoryBytes, env, log = () => {} }) {
       waiting.clear();
       const used = group ? usage(group) : { peakMb: null, oom: false };
       await sweep();
+      await released(job.profile);
       resolve({ code, signal, ...used });
     };
     child.once('exit', finish);
@@ -180,7 +188,7 @@ function launch(job, onEvent, { script, memoryBytes, env, log = () => {} }) {
       deliver({ cmd, args });
     },
     // Pede para fechar com calma. Se demorar, encerra o grupo inteiro.
-    async stop(ms = 9000) {
+    async stop(ms = 20000) {
       if (!gone) {
         deliver({ cmd: 'stop' });
         await Promise.race([done, sleep(ms)]);

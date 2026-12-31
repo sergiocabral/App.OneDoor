@@ -85,7 +85,8 @@ test('turned on outside the terminal, used by the command and turned off, it lea
     const off = await here.run('stop');
     assert.deepEqual([off.code, off.out.trim()], [0, 'One Door stopped.'], off.err);
     assert.equal(alive(first.pid), false);
-    await until(() => browsersAlive(here).length === 0, 5000, 'the browser to be gone');
+    // No Windows, um auxiliar do navegador que mede o processador só sai quando acaba a conta.
+    await until(() => browsersAlive(here).length === 0, process.platform === 'win32' ? 40000 : 5000, 'the browser to be gone');
     assert.deepEqual(fs.readdirSync(path.join(here.data, 'tmp')), []);
     assert.deepEqual([(await here.run('stop')).out.trim(), (await here.run('status')).code], ['One Door is not running.', 3]);
     assert.equal((await here.run('start', '--background', '--port', String(port))).code, 0);
@@ -111,7 +112,7 @@ test('in the terminal it answers only to this machine, and ends with the termina
     // Outra One Door na mesma porta não sobe, e diz como escolher outra.
     const second = await there.run('start', '--port', String(port));
     assert.deepEqual([second.code, second.out.includes(`Port ${port} is in use`) && second.out.includes(`--port ${port + 1}`)], [1, true], second.out + second.err);
-    // Ctrl+C, ou o fim do terminal. No Windows quem não está no terminal não tem como mandar isso.
+    // Ctrl+C, ou o fim do terminal. No Windows ele só chega a quem está no mesmo terminal: vale o comando, que fecha igual.
     if (process.platform === 'win32') await here.run('stop');
     else on.child.kill('SIGINT');
     assert.equal((await on.end).code, 0);

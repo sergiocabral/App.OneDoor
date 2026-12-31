@@ -77,11 +77,13 @@ Só o usuário e a senha certos entram. Sem entrar, `MAIL` é recusado. Um desti
 | `freePort()` | Uma porta livre em `127.0.0.1` |
 | `request(target, method, path, body, headers)` | O pedido HTTP usado por `api` e `web` |
 | `browsersAlive(server)` | Os processos do navegador daquela One Door ainda em execução |
+| `noBrowser(server)` | Confere que não sobrou nenhum depois de fechar |
 
 ## Regras que não são óbvias
 
 - **Processo morto que ainda não foi recolhido também não conta.** Ele já terminou e não ocupa memória. No Linux, cada linha devolvida traz o número do processo, o nome, o estado, o papel do processo no Chromium e o grupo de controle, para ajudar a entender uma sobra.
 - **Um processo encerrado pelo teto de memória leva um instante para sumir.** O grupo de controle some na hora, e os processos, já mortos, ainda aparecem por um momento. O teste do teto espera por `browsersAlive` vazio em vez de conferir uma vez só.
+- **No Windows, um auxiliar do navegador pode sair depois.** Ele mede o processador logo que o navegador abre e só termina quando acaba a conta, o que já levou 15 s. `noBrowser` exige que o processo principal tenha saído na hora e espera pelo auxiliar.
 - **`browsersAlive` só vê o que é do teste.** Ele procura a pasta temporária daquela One Door na linha de comando de cada processo e, no Linux, também no ambiente. Navegadores de outros testes, ou os seus, não contam.
 - **`viewer` usa o `WebSocket` do próprio Node.** Não depende do pacote `ws`, que é o do servidor.
 - **O servidor é desligado pelo canal, e não por um sinal.** No Windows um sinal o mataria sem ele fechar nada.

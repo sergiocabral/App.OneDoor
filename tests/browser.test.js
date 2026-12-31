@@ -4,9 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { startServer, startMail, until, sleep, browsersAlive } = require('./helpers');
+const { startServer, startMail, until, sleep, browsersAlive, noBrowser } = require('./helpers');
 const { startSites, startProxy, ACCOUNT, BOLETIM, BOLETO } = require('./sites');
 
 let sites;
@@ -153,7 +154,7 @@ test('a site with a password: accents arrive, the login is kept and a fall is no
     assert.ok(kept.inside[0].features.includes('link:alunos'));
     assert.ok(!JSON.stringify(kept).includes('segredo') && !JSON.stringify(kept).includes('escola.test'), 'nothing typed is kept');
     await close(server, id);
-    assert.deepEqual(browsersAlive(server), [], 'nothing is left running after closing');
+    await noBrowser(server, 'nothing is left running after closing');
     assert.equal(fs.existsSync(temp), false, 'the temporary folder goes away with the opening');
 
     const again = await ready(server, (await open(server, system)).id);
@@ -543,7 +544,7 @@ test('an address that does not answer tells why, and is read again after a reloa
     const loaded = await server.opening((o) => o && o.note && o.note.code === 'sign_in', 30000, 'the reading after the reload');
     assert.equal(loaded.verdict, 'unsure');
     await close(server, failed.id);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     await server.stop();
   }
@@ -623,6 +624,59 @@ test('the browser introduces itself as a regular one, the same way everywhere', 
   }
 });
 
+test('a machine too slow to prepare the hidden tab still opens the site, in a tab of its own', async () => {
+  sites.reset();
+  const server = await boot({ ONEDOOR_DRIVER: path.join(__dirname, 'slow.js') });
+  try {
+    const system = await server.add({ name: 'Eco', url: sites.url('/eco/') });
+    const { id, tabs } = await ready(server, (await open(server, system)).id);
+    assert.deepEqual(tabs.map((tab) => [tab.url, tab.active]), [[sites.url('/eco/'), true]]);
+    await close(server, id);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a machine too slow to close the browser at once keeps the login made just before', async () => {
+  sites.reset();
+  const server = await boot({ ONEDOOR_DRIVER: path.join(__dirname, 'slow.js'), FAKE_SLOW: 'close' });
+  const view = await watch(server);
+  try {
+    const system = await server.add({ name: 'Escola', url: sites.url('/senha/') });
+    const { id } = await ready(server, (await open(server, system)).id);
+    signIn(view, 'ana@escola.test');
+    await address(server, (url) => url.endsWith('/senha/'), 'the panel after signing in');
+    await close(server, id);
+    await noBrowser(server);
+    assert.doesNotMatch(server.logs(), /could not erase/);
+    const again = await ready(server, (await open(server, system)).id);
+    assert.equal(again.url, sites.url('/senha/'), 'the site does not ask for the login again');
+    await close(server, again.id);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('the record of a crash, with a piece of the memory, goes away with the opening', { skip: process.platform !== 'linux' && 'crashes a page the Linux way' }, async () => {
+  sites.reset();
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'od-config-'));
+  const server = await boot({ XDG_CONFIG_HOME: config });
+  try {
+    const system = await server.add({ name: 'Eco', url: sites.url('/eco/') });
+    const { id } = await ready(server, (await open(server, system)).id);
+    for (const line of browsersAlive(server)) if (line.split(' ')[2] === 'renderer') process.kill(Number(line.split(' ')[0]), 'SIGSEGV');
+    const temp = path.join(server.data, 'tmp', `open-${id}`);
+    await until(() => fs.readdirSync(temp, { recursive: true }).some((name) => name.endsWith('.dmp')), 10000, 'the record of the crash');
+    await close(server, id);
+    assert.deepEqual(fs.readdirSync(path.join(server.data, 'tmp')), []);
+    const kept = [config, server.data].flatMap((dir) => fs.readdirSync(dir, { recursive: true }).filter((name) => /\.dmp$|crash/i.test(name)));
+    assert.deepEqual(kept, [], 'nothing about the crash is left in the account or in the data');
+  } finally {
+    await server.stop();
+    fs.rmSync(config, { recursive: true, force: true });
+  }
+});
+
 test('two people press at the same time, and the site gets the click of each one', async () => {
   sites.reset();
   const server = await boot();
@@ -660,7 +714,7 @@ test('two people press at the same time, and the site gets the click of each one
     await until(async () => (await server.state()).watching === 1, 5000, 'the first person to leave');
     two.click(500, 200);
     await downs(7);
-    assert.equal(sites.eco('click').at(-1), 'link');
+    await until(() => sites.eco('click').at(-1) === 'link', 5000, 'the click of who stayed');
     assert.equal(sites.eco('double').length, 0, 'the clicks of two people are never a double click');
     await close(server, id);
   } finally {
@@ -912,7 +966,7 @@ test('what the site prints becomes a PDF among the files of the opening', async 
     const now = (await server.state()).opening;
     assert.deepEqual([now.tabs.length, now.downloads.length], [2, seen]);
     await close(server, on.id);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
 
     // Uma IA: a impressão aparece na resposta do comando, e um PDF aberto diz por que a leitura veio vazia.
     const ai = await operate(server, await server.system('Secretaria'));
@@ -1012,7 +1066,9 @@ test('an AI reads the page by references and acts on them', async () => {
     // Teclas soltas, clique duplo com tecla e botão direito.
     await ai.act('press', { key: 'Escape' });
     await ai.act('press', { key: 'Control+A', ref: at.nome });
-    await until(() => sites.operar('key').includes('Escape') && sites.operar('key').includes('Control'), 10000, 'the keys');
+    // No Mac, a tecla de comando é outra, e quem opera não precisa saber disso.
+    const command = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await until(() => sites.operar('key').includes('Escape') && sites.operar('key').includes(command), 10000, 'the keys');
     await ai.act('click', { ref: at.status, double: true, modifiers: ['Shift', 'Hiper'] });
     assert.deepEqual(await told('double'), 'status');
     assert.equal(sites.reports.find((r) => r.double).shift, true);
@@ -1111,7 +1167,7 @@ test('an AI reads the page by references and acts on them', async () => {
     await until(async () => (await ai.seen()).tabs.length === 1, 10000, 'one tab again');
 
     await ai.close();
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
     assert.equal((await server.system('Secretaria')).state, 'new', 'operating a system does not change what is known about its login');
   } finally {
     await server.stop();
@@ -1181,7 +1237,7 @@ test('files of an AI: what the site downloads, what it asks for, and the limit',
 
     await ai.close();
     assert.equal(fs.existsSync(path.join(server.data, 'tmp', `open-${ai.id}`)), false, 'the files go away with the opening');
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1219,7 +1275,7 @@ test('an AI finds the login down: the notice leaves, and with the screen kept it
     assert.deepEqual([mail.messages[0].subject, mail.messages[0].to, mail.messages[0].authed], ['One Door: Escola precisa de login', ['ana@escola.test'], true]);
     assert.match(mail.messages[0].text, /1\. Abra https:\/\/portas\.escola\.test\/\n2\. Clique em Abrir no sistema "Escola"\./);
     assert.equal((await server.system('Escola')).state, 'login');
-    assert.deepEqual(browsersAlive(server), [], 'the browser of an opening that ended by itself is gone');
+    await noBrowser(server, 'the browser of an opening that ended by itself is gone');
 
     // Com a tela mantida, a IA entra pelas referências. O aviso não se repete.
     ai = await operate(server, system, { keep: true });
@@ -1247,7 +1303,7 @@ test('an AI finds the login down: the notice leaves, and with the screen kept it
     assert.match(mail.messages[1].text, /O que a IA anotou: Só tem o botão Continuar, que leva ao login\./);
     ai = await operate(server, portal);
     assert.deepEqual([(await ai.ended()).result, (await ai.seen()).mail, mail.messages.length], ['login_required', 'already_sent', 2]);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1552,7 +1608,7 @@ test('a site that drops the login when the page reloads: signed in again for an 
     await server.opening((o) => o && o.state === 'open' && o.verdict === 'inside', 60000, 'the saved password at her request');
     assert.equal(logins(), 5);
     await close(server, person.id);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1599,7 +1655,7 @@ test('a site that is still loading, a bar that never moves and the page on the w
     const there = await ai.ready();
     assert.deepEqual([there.verdict, there.signin], ['inside', 'entered']);
     await ai.close();
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1661,14 +1717,22 @@ test('nothing that was seen or downloaded stays on the disk, and the login does'
   sites.reset();
   const server = await boot();
   const view = await watch(server);
-  // Os arquivos da pasta de dados que contêm um texto, nos dois jeitos em que o Chromium escreve.
-  const holding = (text) =>
-    fs
-      .readdirSync(server.data, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => path.join(entry.parentPath, entry.name))
-      .filter((file) => [text, Buffer.from(text, 'utf16le')].some((bytes) => fs.readFileSync(file).includes(bytes)))
-      .map((file) => path.relative(server.data, file));
+  // Os arquivos da pasta de dados que contêm um texto, nos dois jeitos em que o Chromium escreve. No Windows, o navegador
+  // aberto tranca os bancos dele: com "open", o que não dá para ler agora fica de fora.
+  const windows = process.platform === 'win32';
+  const holding = (text, { open: using = false } = {}) => {
+    const has = (file) => {
+      try {
+        const data = fs.readFileSync(file);
+        return [text, Buffer.from(text, 'utf16le')].some((bytes) => data.includes(bytes));
+      } catch (error) {
+        if (using && windows && error.code === 'EBUSY') return false;
+        throw error;
+      }
+    };
+    const files = fs.readdirSync(server.data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+    return files.map((entry) => path.join(entry.parentPath, entry.name)).filter(has).map((file) => path.relative(server.data, file));
+  };
   try {
     const system = await server.add({ name: 'Escola', url: sites.url('/senha/') });
     const { id } = await open(server, system);
@@ -1703,23 +1767,30 @@ test('nothing that was seen or downloaded stays on the disk, and the login does'
     await ai.act('goto', { url: sites.url('/arquivos/') });
     await ai.act('click', { ref: ref(await ai.snap(), /link "Baixar planilha"/) });
     await until(async () => (await ai.seen()).downloads.length === 2 && (await ai.seen()).downloads[1].state === 'done', 15000, 'the sheet');
-    // Um texto digitado em um campo comum e outro em um endereço, com tempo para o navegador anotar os dois.
+    // Um texto digitado em um campo comum, outro em um endereço e uma aba fechada, com tempo para o navegador anotar tudo.
     await ai.act('goto', { url: sites.url('/operar/') });
     const form = await ai.snap();
     await ai.act('fill', { ref: ref(form, /textbox "Nome do aluno"/), text: 'Zuleica Inventada' });
     await ai.act('click', { ref: ref(form, /button "Salvar"/) });
     await ai.act('goto', { url: sites.url('/senha/?busca=matricula-inventada') });
-    await until(() => holding('Zuleica Inventada').length && holding('matricula-inventada').length, 20000, 'the browser to write them down');
-    const during = holding('Boleto inventado');
-    assert.ok(during.length > 1 && during.every((file) => file.startsWith(temp)), `the copies live with the opening: ${during}`);
+    await ai.act('tabs', { open: sites.url('/operar/relatorio') });
+    await ai.act('tabs', { close: 1 });
+    // O Windows mantém, em uma pasta da conta, a lista que cada programa mostra na barra de tarefas.
+    const taskbar = windows && path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Recent', 'CustomDestinations');
+    const listed = () => fs.readdirSync(taskbar).filter((name) => fs.readFileSync(path.join(taskbar, name)).includes(Buffer.from('operar/relatorio', 'utf16le')));
+    if (windows) await until(() => listed().length, 20000, 'the browser to write the list of the taskbar');
+    else await until(() => holding('Zuleica Inventada').length && holding('matricula-inventada').length, 20000, 'the browser to write them down');
+    const during = holding('Boleto inventado', { open: true });
+    assert.ok(during.length && during.every((file) => file.startsWith(temp)), `the copies live with the opening: ${during}`);
     const [print] = (await ai.seen()).downloads;
     await discard(print.id);
     assert.deepEqual([(await ai.seen()).downloads.length, fs.readdirSync(downloads).length], [1, 1]);
     await ai.close();
     assert.equal(view.seen.messages.find((m) => m.t === 'ended' && m.id === ai.id).files, 1);
-    for (const text of ['Boleto inventado', '%PDF-', 'Aluno inventado', 'Zuleica Inventada', 'matricula-inventada', 'ana@escola.test']) {
+    for (const text of ['Boleto inventado', '%PDF-', 'Aluno inventado', 'Zuleica Inventada', 'matricula-inventada', 'operar/relatorio', 'ana@escola.test']) {
       assert.deepEqual(holding(text), [], text);
     }
+    if (windows) assert.deepEqual(listed(), [], 'the list of the taskbar');
     assert.deepEqual([fs.readdirSync(path.join(server.data, 'tmp')), fs.existsSync(path.join(server.data, 'cache'))], [[], false]);
 
     const back = await ready(server, (await open(server, system)).id);

@@ -210,9 +210,22 @@ function stdin() {
     const parts = [];
     process.stdin.on('data', (chunk) => parts.push(chunk));
     process.stdin.on('error', reject);
-    // A quebra de linha que o terminal acrescenta no fim não faz parte do texto.
-    process.stdin.on('end', () => resolve(Buffer.concat(parts).toString('utf8').replace(/\r?\n$/, '')));
+    process.stdin.on('end', () => {
+      try {
+        // A quebra de linha que o terminal acrescenta no fim não faz parte do texto.
+        resolve(decode(Buffer.concat(parts)).replace(/\r?\n$/, ''));
+      } catch {
+        reject(usage('The text did not arrive in UTF-8, so the letters with accents would change. In PowerShell, run this first: $OutputEncoding = [System.Text.UTF8Encoding]::new($false). In the Command Prompt: chcp 65001'));
+      }
+    });
   });
+}
+
+// O Windows pode pôr uma marca invisível no começo do texto, que sai aqui. Um texto em outra codificação falha: com as letras
+// trocadas, uma senha certa seria recusada pelo site, e ninguém saberia por quê.
+function decode(bytes) {
+  const wide = bytes[0] === 0xff && bytes[1] === 0xfe;
+  return new TextDecoder(wide ? 'utf-16le' : 'utf-8', { fatal: true }).decode(bytes);
 }
 
 function refusal(body, extra = {}) {

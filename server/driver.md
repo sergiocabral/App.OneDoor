@@ -20,7 +20,7 @@ Este arquivo serve a quem vê a tela. Outros cinco rodam dentro deste mesmo proc
 | `dialog` | `id`, `accept`, `text` | Responde a um aviso do site. Sem `id`, responde o que estiver aberto, e é assim que o comando das IAs responde. Devolve `answered`, com o tipo do aviso |
 | `snapshot`, `read`, `click`, `fill`, `select`, `press`, `scroll`, `goto`, `eval`, `screenshot`, `upload`, `tabs`, `discard` | descritos em [operate.md](./operate.md) | Leitura e ações por referência, e os arquivos |
 | `input` | um evento de mouse ou teclado | Não tem resposta |
-| `stop` | | Guarda os cookies, fecha tudo e termina o processo |
+| `stop` | | Guarda os cookies, fecha tudo e termina o processo. Espera o navegador gravar o que falta: quem decide que demorou demais é o servidor |
 
 Antes de `start`, só `start` e `stop` são aceitos. Um `start` que falha responde com o erro e termina o processo.
 
@@ -49,13 +49,15 @@ Antes de `start`, só `start` e `stop` são aceitos. Um `start` que falha respon
 - Cache de disco na pasta temporária da abertura (`job.cache`), com limite de 256 MiB. Ele some com ela.
 - Antes de abrir, as travas `Singleton*` do perfil são apagadas. Elas sobram de um encerramento forçado, e a fila garante um navegador por perfil.
 - Os temporários vão para `job.tmp`. O processo cria a pasta e aponta `TMPDIR`, `TEMP` e `TMP` para ela antes de carregar o Playwright. O servidor apaga a pasta no fim da abertura. O `/tmp` da máquina pode ser memória, e uma sobra ali ocuparia memória até alguém apagar.
+- Quando uma página ou o navegador cai, o Chromium grava um registro da queda com um pedaço da memória, onde pode estar o que se via ou se digitava. Ele iria para a pasta da conta e ficaria lá. `BREAKPAD_DUMP_LOCATION` o põe em `crashes`, dentro de `job.tmp`, e ele some com a abertura.
 
 `start` responde assim que o navegador está no ar. A carga do endereço segue sozinha, e quem está vendo a tela acompanha.
 
 ## Abas, avisos e arquivos
 
 - Aba nova aberta pelo site passa a ser a aba em uso. Ao fechar a aba em uso, a última da lista assume. Ao fechar a única aba, outra abre no endereço do cadastro, para a tela não ficar vazia.
-- Uma aba pode ser só da aplicação, sem aparecer na lista nem na tela (`hiddenPage`). É onde [native.js](./native.md) imprime uma cópia da página. O Chromium põe toda aba nova na frente, e a que fica atrás para de desenhar: por isso a aba em uso volta para a frente em seguida.
+- Uma aba pode ser só da aplicação, sem aparecer na lista nem na tela (`hiddenPage`). É onde [native.js](./native.md) imprime uma cópia da página e onde [clipboard.js](./clipboard.md) copia e cola. O Chromium põe toda aba nova na frente, e a que fica atrás para de desenhar: por isso a aba em uso volta para a frente em seguida.
+- As abas do site são as que já existem quando o navegador abre e as que surgem depois, menos a escondida. Uma máquina lenta leva segundos para preparar a escondida. A abertura espera até 20 s por ela e segue, sem nunca a tomar pela do site.
 - `alert`, `confirm` e `prompt` ficam parados até o comando `dialog` responder. O aviso de "sair da página" (`beforeunload`) é aceito sozinho.
 - `dialog` sem `id` e sem aviso aberto é recusado com `no_dialog`. Com um `id` que já foi respondido, não faz nada: duas pessoas podem clicar no mesmo aviso.
 - O site que pede um arquivo gera `file_asked`, e o pedido fica guardado até alguém entregar o arquivo ou desistir. O site que oferece um download gera `download_started`, e o arquivo vai para a pasta `downloads` dos temporários da abertura. Os dois casos estão em [operate.md](./operate.md).

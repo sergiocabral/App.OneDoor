@@ -5,6 +5,7 @@ const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const assert = require('node:assert/strict');
 const { spawn, execFileSync } = require('node:child_process');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -372,4 +373,18 @@ function browsersAlive(server) {
   return alive;
 }
 
-module.exports = { startServer, startMail, readMail, until, sleep, freePort, request, browsersAlive };
+// Depois de fechar não sobra navegador. No Windows, um auxiliar dele mede o processador e só sai quando acaba a conta, o que já
+// levou 15 s. O processo principal, que segura o perfil, tem de ter saído.
+async function noBrowser(server, what = 'no browser is left') {
+  let alive = browsersAlive(server);
+  if (process.platform === 'win32') {
+    assert.deepEqual(alive.filter((line) => !/ --type=/.test(line)), [], what);
+    for (let i = 0; alive.length && i < 40; i++) {
+      await sleep(1000);
+      alive = browsersAlive(server);
+    }
+  }
+  assert.deepEqual(alive, [], what);
+}
+
+module.exports = { startServer, startMail, readMail, until, sleep, freePort, request, browsersAlive, noBrowser };

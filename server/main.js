@@ -28,13 +28,19 @@ const log = (text) => console.log(text);
 process.umask(0o077);
 const CHANNEL = place.prepare();
 fs.mkdirSync(path.join(DATA, 'profiles'), { recursive: true, mode: 0o700 });
-// Temporários de aberturas que a execução anterior não chegou a limpar.
-fs.rmSync(path.join(DATA, 'tmp'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+// Temporários de aberturas que a execução anterior não chegou a limpar. No Windows, um navegador que ainda está saindo pode
+// segurar algum: ele fica para a próxima vez.
+try {
+  fs.rmSync(path.join(DATA, 'tmp'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+} catch (error) {
+  log(`could not erase the temporary files of the previous run: ${error.code || error.message}`);
+}
 fs.mkdirSync(path.join(DATA, 'tmp'), { recursive: true, mode: 0o700 });
 // O mesmo para o que o navegador deixou nos perfis, se ela parou à força.
-for (const entry of fs.readdirSync(path.join(DATA, 'profiles'), { withFileTypes: true })) {
-  if (entry.isDirectory()) sweep(path.join(DATA, 'profiles', entry.name), log);
-}
+const swept = fs
+  .readdirSync(path.join(DATA, 'profiles'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => sweep(path.join(DATA, 'profiles', entry.name), log));
 
 const store = openStore(path.join(DATA, 'onedoor.db'));
 const left = store.closeLeftovers();
@@ -614,6 +620,7 @@ function listen(source, ...where) {
 
 // O comando das IAs usa o canal. Um arquivo que ficou de uma execução que parou à força é trocado.
 async function open() {
+  await Promise.all(swept);
   await listen('web', PORT, '127.0.0.1').catch((error) => {
     if (error.code !== 'EADDRINUSE') throw error;
     throw new Error(`Port ${PORT} is in use by another program. Choose another one, like: node onedoor.js start --port ${PORT + 1}`);
@@ -633,7 +640,7 @@ async function leave() {
   leaving = true;
   for (const ws of clients) ws.close(1001);
   for (const server of servers) server.close();
-  await Promise.race([queue.shutdown(), sleep(15000)]);
+  await Promise.race([queue.shutdown(), sleep(25000)]);
   store.close();
   process.exit(0);
 }

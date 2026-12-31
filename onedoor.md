@@ -332,6 +332,15 @@ printf '%s\n%s\n' "$USUARIO" "$SENHA" | onedoor login 3 --stdin
 
 Um argumento de linha de comando fica visível para as outras contas da máquina e para o histórico do terminal. A entrada padrão não, e a quebra de linha do fim é descartada. `note` e `eval` também aceitam `--stdin`, para textos longos ou que começam com hífen.
 
+**No PowerShell do Windows,** os acentos viram `?` antes de chegar ao comando, e `< arquivo` não existe. Rode a primeira linha uma vez em cada terminal e mande o arquivo com `Get-Content`:
+
+```powershell
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Encoding UTF8 senha.txt | onedoor fill 12 e7 --stdin
+```
+
+O texto tem de chegar em UTF-8. Em outra codificação ele é recusado com o código 2, em vez de entrar com letras trocadas.
+
 A One Door não guarda nem registra o que é digitado em um campo. Quando um `fill` falha, a recusa não repete o texto. Em `snapshot`, um campo de senha preenchido aparece como `(password hidden)`.
 
 ## Recusas

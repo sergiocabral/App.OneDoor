@@ -20,7 +20,9 @@ const FEATURES = [
   ...['WebUSB', 'Serial', 'WebHID', 'EyeDropperAPI'],
 ];
 // O idioma das partes que o Chromium desenha na página: a ordem de uma data (dia, mês, ano) e o aviso de campo obrigatório.
+// O do Linux vem do ambiente, e o do Windows, da linha de comando. No Mac, é o idioma do próprio Mac.
 const ENV = { LANGUAGE: 'pt_BR' };
+const ARGS = ['--lang=pt-BR'];
 const PREFERENCES = {
   // A janela de impressão travaria a página para sempre. Quem imprime é este arquivo, em PDF.
   printing: { enabled: false },
@@ -514,4 +516,4 @@ function createNative(host) {
   return { attach, attached: (page) => ready.get(page), session: (page) => sessions.get(page) };
 }
 
-module.exports = { createNative, prepare, merge, ENV, FEATURES, PREFERENCES };
+module.exports = { createNative, prepare, merge, ENV, ARGS, FEATURES, PREFERENCES };

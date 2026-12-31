@@ -80,6 +80,13 @@ onedoor fill 12 e5 --stdin --enter < arquivo-da-senha
 onedoor up 12
 ```
 
+No PowerShell do Windows, `< arquivo` não existe, e os acentos se perdem no caminho. Rode a primeira linha uma vez e troque a da senha pela segunda:
+
+```powershell
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Encoding UTF8 arquivo-da-senha | onedoor fill 12 e5 --stdin --enter
+```
+
 Só guarde usuário e senha na One Door quando a pessoa pedir: `onedoor login "Loja" --stdin`, com um valor por linha, na ordem de `fields`.
 
 ## Recusas comuns

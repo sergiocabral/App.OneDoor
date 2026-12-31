@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         group: [quick, browser, journey]
     defaults:
       run:
@@ -40,6 +40,9 @@ jobs:
           node onedoor.js setup | tee setup.txt && exit 0
           eval "$(grep -E '^ +sudo ' setup.txt)"
           node onedoor.js setup
+      # No Mac, o navegador segue o idioma do sistema, e o das máquinas do GitHub é o inglês.
+      - if: runner.os == 'macOS'
+        run: defaults write com.google.chrome.for.testing AppleLanguages -array pt-BR
       - if: matrix.group == 'quick'
         run: node --test tests/unit.test.js tests/flow.test.js tests/start.test.js
       - if: matrix.group == 'quick' && runner.os == 'Linux'
@@ -49,5 +52,8 @@ jobs:
           -p WorkingDirectory="$PWD" "$(command -v node)" --test tests/cage.test.js
       - if: matrix.group != 'quick'
         run: node --test tests/${{ matrix.group }}.test.js
+      # O nome curto do comando, como o README ensina.
+      - if: matrix.group == 'quick'
+        run: npm link && onedoor help | head -1
       - if: matrix.group == 'quick'
         run: npm audit --omit=dev
