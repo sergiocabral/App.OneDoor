@@ -1,0 +1,27 @@
+{
+  "name": "onedoor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Guarda o login de qualquer site e deixa pessoas e IAs usarem o mesmo navegador, um sistema por vez",
+  "license": "MIT",
+  "author": "Sergio Cabral",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergiocabral/App.OneDoor.git"
+  },
+  "bin": {
+    "onedoor": "onedoor.js"
+  },
+  "scripts": {
+    "start": "node onedoor.js start",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.11",
+    "playwright-core": "1.66.1",
+    "ws": "8.23.4"
+  }
+}

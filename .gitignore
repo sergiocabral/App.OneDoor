@@ -1,0 +1,43 @@
+# Dependências e saídas locais
+node_modules/
+.cache/
+*.log
+*.tmp
+*.swp
+.DS_Store
+coverage/
+test-results/
+playwright-report/
+blob-report/
+artifacts/
+*.har
+*.webm
+*.zip
+
+# Dados de operação, credenciais e perfis
+.onedoor/
+.env
+.env.*
+*.cred
+*.key
+*.pem
+*.sqlite*
+*.db
+*.db-*
+.auth/
+.playwright/
+profile/
+profiles/
+sessions/
+state.json
+storageState.json
+cookies*.json
+secrets/
+credentials/
+username
+password
+
+# Imagens de tela: podem mostrar dados de quem usa
+*.png
+*.jpg
+*.jpeg

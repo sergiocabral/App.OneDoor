@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <title>One Door</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap bar">
+        <a class="brand" href="/" aria-label="One Door, início"><img src="/icon.svg" width="36" height="36" alt="" />One Door</a>
+        <button id="history" class="light" type="button" aria-label="Histórico" title="Histórico">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+          <span>Histórico</span>
+        </button>
+        <button id="settings" class="light" type="button" aria-label="Configurações" title="Configurações">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></svg>
+          <span>Configurações</span>
+        </button>
+        <button id="help" class="light" type="button" aria-label="Como usar" title="Como usar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6" /><path d="M12 16.6v.1" /></svg>
+          <span>Como usar</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="home" class="wrap">
+      <div class="heading">
+        <h1>Sistemas</h1>
+        <p>
+          Cada sistema guarda o próprio login. Só um fica aberto por vez, e todos que estão nesta página veem a
+          mesma tela.
+        </p>
+      </div>
+      <aside id="offline" class="flash bad" role="status" hidden>Sem conexão com a One Door. Tentando de novo…</aside>
+      <aside id="flash" class="flash" role="status" hidden></aside>
+      <section id="now" aria-label="Sistema aberto agora" hidden></section>
+      <div class="section-title">
+        <h2>Cadastrados</h2>
+        <span id="count"></span>
+        <button id="add" type="button">Adicionar sistema</button>
+      </div>
+      <div id="list" class="table" aria-live="polite"></div>
+    </main>
+
+    <section id="screen" aria-label="Tela do sistema" hidden>
+      <div class="deck">
+        <button id="leave" class="light" type="button" aria-label="Voltar aos sistemas">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          <span>Sistemas</span>
+        </button>
+        <div class="where">
+          <strong id="screen-name"></strong>
+          <span id="screen-address"></span>
+        </div>
+        <div class="tools">
+          <button id="go-back" class="light icon" type="button" aria-label="Voltar uma página" title="Voltar uma página">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5m6-6l-6 6 6 6" /></svg>
+          </button>
+          <button id="go-reload" class="light icon" type="button" aria-label="Recarregar a página" title="Recarregar a página">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7" /></svg>
+          </button>
+          <button id="go-home" class="light icon" type="button" aria-label="Página inicial do sistema" title="Página inicial do sistema">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>
+          </button>
+          <button id="files" class="light" type="button" hidden>Arquivos</button>
+          <button id="keys" class="light" type="button" hidden>Teclado</button>
+          <button id="signed" type="button" hidden>Já entrei</button>
+          <button id="close" class="danger" type="button">Fechar</button>
+        </div>
+      </div>
+      <div id="tabs" class="tabs" hidden></div>
+      <div id="strip" class="strip" role="status" hidden></div>
+      <div id="stage">
+        <div id="pane"><canvas id="view" width="1366" height="768" aria-label="Tela do sistema aberto"></canvas></div>
+        <textarea
+          id="typing"
+          aria-label="Teclado do sistema aberto"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          rows="1"
+        ></textarea>
+        <div id="veil" hidden></div>
+        <div id="toast" role="status" hidden></div>
+      </div>
+    </section>
+
+    <footer class="wrap">One Door <span id="version"></span></footer>
+    <dialog id="dialog" aria-labelledby="dialog-title"><div id="content"></div></dialog>
+    <noscript>Ative o JavaScript para usar a One Door.</noscript>
+  </body>
+</html>

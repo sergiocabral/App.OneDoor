@@ -1,0 +1,53 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.group }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        group: [quick, browser, journey]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # O caminho de quem instala: "setup" mostra o comando do administrador, e é ele que roda aqui.
+      - name: Prepare the browser
+        run: |
+          node onedoor.js setup | tee setup.txt && exit 0
+          eval "$(grep -E '^ +sudo ' setup.txt)"
+          node onedoor.js setup
+      - if: matrix.group == 'quick'
+        run: node --test tests/unit.test.js tests/flow.test.js tests/start.test.js
+      - if: matrix.group == 'quick' && runner.os == 'Linux'
+        name: Memory cap
+        run: >
+          sudo systemd-run --quiet --wait --pipe --collect -p User="$USER" -p 'Delegate=memory pids' -p DelegateSubgroup=main
+          -p WorkingDirectory="$PWD" "$(command -v node)" --test tests/cage.test.js
+      - if: matrix.group != 'quick'
+        run: node --test tests/${{ matrix.group }}.test.js
+      - if: matrix.group == 'quick'
+        run: npm audit --omit=dev
