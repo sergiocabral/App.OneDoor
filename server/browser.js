@@ -1,6 +1,7 @@
 'use strict';
 // O navegador da One Door: onde ele fica, como chega a esta máquina e o que falta para ele abrir.
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createInterface } = require('node:readline/promises');
 const { spawnSync } = require('node:child_process');
@@ -22,9 +23,15 @@ const executable = () => (library(), require('playwright-core').chromium.executa
 // O programa da biblioteca que baixa o navegador e instala o que ele usa.
 const manage = (args) => spawnSync(process.execPath, [path.join(library(), 'cli.js'), ...args], { stdio: 'inherit' }).status === 0;
 
-// Abre e fecha o navegador. Devolve o que o impediu, ou nada.
+// Abre e fecha o navegador. Devolve o que o impediu, ou nada. O registro da queda de um navegador que não abre ficaria na pasta
+// da conta: ele vai para uma pasta que some no fim.
 function trial() {
-  const { status, stderr, error } = spawnSync(process.execPath, [__filename], { encoding: 'utf8', timeout: 60000 });
+  const crashes = fs.mkdtempSync(path.join(os.tmpdir(), 'onedoor-'));
+  const env = { ...process.env, BREAKPAD_DUMP_LOCATION: crashes };
+  const { status, stderr, error } = spawnSync(process.execPath, [__filename], { encoding: 'utf8', timeout: 60000, env });
+  try {
+    fs.rmSync(crashes, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch {} // presa por outro programa, ela fica na pasta temporária do sistema
   if (status === 0) return null;
   const text = String(stderr || error || '').trim();
   if (/error while loading shared libraries|cannot open shared object|missing dependencies/i.test(text)) return { kind: 'libraries', text };

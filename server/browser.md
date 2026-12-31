@@ -28,3 +28,4 @@ Só existe no Linux. O comando mostrado já traz o caminho do navegador, em `--b
 - **O isolamento nunca é desligado.** Abrir sem ele resolveria a falta de autorização, e deixaria um site mal-intencionado a um defeito do navegador de distância dos arquivos da conta. Se não dá para isolar, a One Door não liga.
 - **Não é a versão reduzida.** O Playwright oferece um navegador menor para rodar sem janela. Ele não tem leitor de PDF e se comporta de outro jeito em algumas telas.
 - **O navegador baixado é apagado quando a versão muda.** O Playwright tira o que nenhuma instalação usa mais.
+- **A prova não deixa rastro.** Um navegador que não consegue abrir grava o registro da queda na pasta da conta, com um pedaço da memória. Na prova, esse registro vai para uma pasta temporária, apagada em seguida.

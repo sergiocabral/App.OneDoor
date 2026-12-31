@@ -16,7 +16,7 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 | `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
 | `browser` | 30 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
-| `start` | 3 | O programa inteiro, ligado e desligado pelo comando |
+| `start` | 4 | O programa inteiro, ligado e desligado pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
 
 No Mac, o navegador segue o idioma do sistema, e os testes que conferem uma data ou um aviso esperam o português. Em um Mac em outro idioma, troque antes só o do navegador dos testes:
@@ -175,6 +175,7 @@ O caminho de quem acabou de instalar, pelo comando e com o navegador de verdade.
 
 - Ligada fora do terminal, a One Door responde ao comando, abre um site e, ao desligar, não deixa navegador, arquivo temporário nem canal. O cadastro fica. Ligar duas vezes não muda nada.
 - Ligada no terminal, ela só atende nesta máquina, avisa quando a porta está ocupada e termina com Ctrl+C.
+- No Linux, um navegador sem autorização para abrir não deixa registro da queda na conta.
 - O guia para a IA vem com o programa, e os arquivos que ele cita abrem de qualquer pasta.
 
 ## cage

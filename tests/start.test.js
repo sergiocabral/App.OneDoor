@@ -6,11 +6,13 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { until, freePort, request, browsersAlive } = require('./helpers');
 const { startSites } = require('./sites');
 
-const COMMAND = path.join(__dirname, '..', 'onedoor.js');
+const PROGRAM = path.join(__dirname, '..');
+const COMMAND = path.join(PROGRAM, 'onedoor.js');
+const RESTRICTED = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
 let sites;
 test.before(async () => {
   sites = await startSites();
@@ -35,6 +37,7 @@ function machine() {
   };
   return {
     dir,
+    env,
     data: env.ONEDOOR_DATA,
     begin,
     run,
@@ -43,6 +46,12 @@ function machine() {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
     },
   };
+}
+// O navegador de quem roda com este ambiente: o programa e a pasta da versão dele.
+function browserOf(env) {
+  const ask = ['-p', 'require("playwright-core").chromium.executablePath()'];
+  const program = execFileSync(process.execPath, ask, { env, cwd: PROGRAM, encoding: 'utf8' }).trim();
+  return { program, folder: /^.*[\\/]chromium-\d+(?=[\\/])/.exec(program)[0] };
 }
 const alive = (pid) => {
   try {
@@ -119,6 +128,24 @@ test('in the terminal it answers only to this machine, and ends with the termina
     assert.equal(await answers('127.0.0.1', port), false);
   } finally {
     await Promise.all([here.clean(), there.clean()]);
+  }
+});
+
+test('a browser that is not allowed to open leaves no record of the crash in the account', { skip: process.platform !== 'linux' && 'only Linux asks for a permission' }, async () => {
+  const here = machine();
+  try {
+    // A autorização do Ubuntu vale para uma pasta: uma cópia do navegador em outra não a tem.
+    const { folder } = browserOf(here.env);
+    here.env.PLAYWRIGHT_BROWSERS_PATH = path.join(here.dir, 'navegadores');
+    fs.cpSync(folder, browserOf(here.env).folder, { recursive: true });
+    here.env.XDG_CONFIG_HOME = path.join(here.dir, 'config');
+    fs.mkdirSync(here.env.XDG_CONFIG_HOME);
+    const { code, out, err } = await here.run('setup');
+    const asks = fs.existsSync(RESTRICTED) && fs.readFileSync(RESTRICTED, 'utf8').trim() === '1';
+    assert.deepEqual([code, /does not let the browser isolate/.test(out)], asks ? [1, true] : [0, false], out + err);
+    assert.deepEqual(fs.readdirSync(here.env.XDG_CONFIG_HOME, { recursive: true }).filter((name) => /\.dmp$|crash/i.test(name)), []);
+  } finally {
+    await here.clean();
   }
 });
 
