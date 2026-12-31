@@ -7,7 +7,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { startServer, startMail, until, sleep, browsersAlive } = require('./helpers');
+const { startServer, startMail, until, sleep, browsersAlive, noBrowser } = require('./helpers');
 const { startSites, startProxy, ACCOUNT, BOLETIM, BOLETO } = require('./sites');
 
 let sites;
@@ -154,7 +154,7 @@ test('a site with a password: accents arrive, the login is kept and a fall is no
     assert.ok(kept.inside[0].features.includes('link:alunos'));
     assert.ok(!JSON.stringify(kept).includes('segredo') && !JSON.stringify(kept).includes('escola.test'), 'nothing typed is kept');
     await close(server, id);
-    assert.deepEqual(browsersAlive(server), [], 'nothing is left running after closing');
+    await noBrowser(server, 'nothing is left running after closing');
     assert.equal(fs.existsSync(temp), false, 'the temporary folder goes away with the opening');
 
     const again = await ready(server, (await open(server, system)).id);
@@ -544,7 +544,7 @@ test('an address that does not answer tells why, and is read again after a reloa
     const loaded = await server.opening((o) => o && o.note && o.note.code === 'sign_in', 30000, 'the reading after the reload');
     assert.equal(loaded.verdict, 'unsure');
     await close(server, failed.id);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     await server.stop();
   }
@@ -946,7 +946,7 @@ test('what the site prints becomes a PDF among the files of the opening', async 
     const now = (await server.state()).opening;
     assert.deepEqual([now.tabs.length, now.downloads.length], [2, seen]);
     await close(server, on.id);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
 
     // Uma IA: a impressão aparece na resposta do comando, e um PDF aberto diz por que a leitura veio vazia.
     const ai = await operate(server, await server.system('Secretaria'));
@@ -1147,7 +1147,7 @@ test('an AI reads the page by references and acts on them', async () => {
     await until(async () => (await ai.seen()).tabs.length === 1, 10000, 'one tab again');
 
     await ai.close();
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
     assert.equal((await server.system('Secretaria')).state, 'new', 'operating a system does not change what is known about its login');
   } finally {
     await server.stop();
@@ -1217,7 +1217,7 @@ test('files of an AI: what the site downloads, what it asks for, and the limit',
 
     await ai.close();
     assert.equal(fs.existsSync(path.join(server.data, 'tmp', `open-${ai.id}`)), false, 'the files go away with the opening');
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1255,7 +1255,7 @@ test('an AI finds the login down: the notice leaves, and with the screen kept it
     assert.deepEqual([mail.messages[0].subject, mail.messages[0].to, mail.messages[0].authed], ['One Door: Escola precisa de login', ['ana@escola.test'], true]);
     assert.match(mail.messages[0].text, /1\. Abra https:\/\/portas\.escola\.test\/\n2\. Clique em Abrir no sistema "Escola"\./);
     assert.equal((await server.system('Escola')).state, 'login');
-    assert.deepEqual(browsersAlive(server), [], 'the browser of an opening that ended by itself is gone');
+    await noBrowser(server, 'the browser of an opening that ended by itself is gone');
 
     // Com a tela mantida, a IA entra pelas referências. O aviso não se repete.
     ai = await operate(server, system, { keep: true });
@@ -1283,7 +1283,7 @@ test('an AI finds the login down: the notice leaves, and with the screen kept it
     assert.match(mail.messages[1].text, /O que a IA anotou: Só tem o botão Continuar, que leva ao login\./);
     ai = await operate(server, portal);
     assert.deepEqual([(await ai.ended()).result, (await ai.seen()).mail, mail.messages.length], ['login_required', 'already_sent', 2]);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1588,7 +1588,7 @@ test('a site that drops the login when the page reloads: signed in again for an 
     await server.opening((o) => o && o.state === 'open' && o.verdict === 'inside', 60000, 'the saved password at her request');
     assert.equal(logins(), 5);
     await close(server, person.id);
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();
@@ -1635,7 +1635,7 @@ test('a site that is still loading, a bar that never moves and the page on the w
     const there = await ai.ready();
     assert.deepEqual([there.verdict, there.signin], ['inside', 'entered']);
     await ai.close();
-    assert.deepEqual(browsersAlive(server), []);
+    await noBrowser(server);
   } finally {
     view.close();
     await server.stop();

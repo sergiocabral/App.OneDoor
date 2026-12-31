@@ -55,6 +55,8 @@ O processo da abertura tem filhos: o navegador é uma dezena de processos. Nenhu
 
 O navegador que escapasse também terminaria sozinho: ele fecha quando o canal com o processo da abertura cai.
 
+No Windows, um auxiliar do Chromium pode ficar mais alguns segundos, e já ficou 15. Ele mede o processador logo que o navegador abre e só sai quando acaba a conta. Não segura o perfil nem os temporários, e a próxima abertura não espera por ele.
+
 ## Regras que não são óbvias
 
 - **O navegador só abre dentro do grupo.** O processo nasce fora, é movido e só então recebe `start`. Como ele não faz nada antes de `start`, nada do Chromium fica fora do teto. Uma abertura que não entra no grupo não começa.
