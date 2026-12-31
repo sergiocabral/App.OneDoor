@@ -20,7 +20,7 @@ Este arquivo serve a quem vê a tela. Outros cinco rodam dentro deste mesmo proc
 | `dialog` | `id`, `accept`, `text` | Responde a um aviso do site. Sem `id`, responde o que estiver aberto, e é assim que o comando das IAs responde. Devolve `answered`, com o tipo do aviso |
 | `snapshot`, `read`, `click`, `fill`, `select`, `press`, `scroll`, `goto`, `eval`, `screenshot`, `upload`, `tabs`, `discard` | descritos em [operate.md](./operate.md) | Leitura e ações por referência, e os arquivos |
 | `input` | um evento de mouse ou teclado | Não tem resposta |
-| `stop` | | Guarda os cookies, fecha tudo e termina o processo |
+| `stop` | | Guarda os cookies, fecha tudo e termina o processo. Espera o navegador gravar o que falta: quem decide que demorou demais é o servidor |
 
 Antes de `start`, só `start` e `stop` são aceitos. Um `start` que falha responde com o erro e termina o processo.
 

@@ -633,7 +633,7 @@ async function leave() {
   leaving = true;
   for (const ws of clients) ws.close(1001);
   for (const server of servers) server.close();
-  await Promise.race([queue.shutdown(), sleep(15000)]);
+  await Promise.race([queue.shutdown(), sleep(25000)]);
   store.close();
   process.exit(0);
 }

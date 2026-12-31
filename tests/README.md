@@ -14,7 +14,7 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 | --- | --- | --- |
 | `unit` | 29 | Só o Node, sem navegador |
 | `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
-| `browser` | 29 | O servidor e o Chromium, contra os sites de mentira |
+| `browser` | 30 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
 | `start` | 3 | O programa inteiro, ligado e desligado pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
@@ -40,7 +40,7 @@ sudo systemd-run --quiet --wait --pipe --collect -p User=$USER -p 'Delegate=memo
 | `helpers.js` | Sobe a One Door em pastas temporárias, fala com ela e sobe o servidor de e-mail de mentira | [helpers.md](./helpers.md) |
 | `sites.js` | Os sites de mentira e um proxy que os serve | [sites.md](./sites.md) |
 | `fake-driver.js` | Processo de abertura de mentira, sem navegador | [fake-driver.md](./fake-driver.md) |
-| `slow.js` | O processo de verdade, em uma máquina em que a aba escondida nunca fica pronta | |
+| `slow.js` | O processo de verdade, em uma máquina lenta demais: a aba escondida nunca fica pronta ou, com `FAKE_SLOW=close`, o navegador demora a fechar | |
 | `*.test.js` | Um arquivo por grupo, descritos abaixo | |
 
 ## unit
@@ -132,6 +132,7 @@ A One Door inteira com o Chromium de verdade, contra os [sites de mentira](./sit
 - Selecionar tudo e copiar em seguida, sem pausa, traz o texto certo, mesmo com 200 mil letras. O que um botão do site copia vai só para quem clicou, e não toma o lugar do texto que a pessoa cola logo depois. Uma lista de dez mil linhas colada entra inteira.
 - O navegador isola os sites e só fala com o processo que o abriu: não há porta de depuração aberta.
 - Em uma máquina lenta demais para preparar a aba escondida a tempo, o site abre assim mesmo, na aba dele.
+- Em uma máquina que leva segundos para fechar o navegador, a One Door espera: o login feito pouco antes continua, e a limpeza do perfil funciona.
 - O registro que o navegador grava quando cai, com um pedaço da memória, some com a abertura (conferido no Linux).
 - Duas pessoas apertam o botão do mouse ao mesmo tempo, e o site recebe o clique de cada uma.
 - O navegador se apresenta como um Chrome comum, do mesmo jeito na página, nos programas de fundo do site e em cada pedido.

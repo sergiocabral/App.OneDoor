@@ -35,7 +35,7 @@ Se qualquer passo falhar, o servidor segue sem teto. Dentro de um serviço do sy
 | --- | --- |
 | `call(cmd, args, ms)` | Comando com resposta. Falha com `driver_timeout` depois de `ms`, ou com `driver_gone` se o processo morrer. Uma recusa do processo chega com o código, a frase e os dados que ele mandou (`extra`) |
 | `send(cmd, args)` | Comando sem resposta: teclado, mouse, ligar a tela |
-| `stop(ms)` | Pede para fechar com calma. Depois de `ms` (9 s por padrão), encerra tudo à força |
+| `stop(ms)` | Pede para fechar com calma, para o navegador gravar o login. Depois de `ms` (20 s por padrão), encerra tudo à força |
 | `done` | Promessa que resolve quando o processo termina, com `code`, `signal`, `peakMb` e `oom` |
 | `pid`, `caged` | O processo e se ele está em um grupo com teto |
 
@@ -51,11 +51,13 @@ O processo da abertura tem filhos: o navegador é uma dezena de processos. Nenhu
 | --- | --- |
 | Linux com teto | `cgroup.kill`, que não deixa ninguém para trás |
 | Linux sem teto e macOS | O processo nasce em um grupo próprio, e o sinal `SIGKILL` vai para o grupo |
-| Windows | `taskkill /T /F`, que segue a árvore a partir do processo. O Windows não tem grupo de processos |
+| Windows | `taskkill /T /F`, que segue a árvore a partir do processo, enquanto ele está vivo. O Windows não tem grupo de processos |
 
 O navegador que escapasse também terminaria sozinho: ele fecha quando o canal com o processo da abertura cai.
 
-No Windows, um auxiliar do Chromium pode ficar mais alguns segundos, e já ficou 15. Ele mede o processador logo que o navegador abre e só sai quando acaba a conta. Não segura o perfil nem os temporários, e a próxima abertura não espera por ele.
+No Windows, `done` ainda espera o navegador soltar o perfil, por até 20 s. A trava dele, o arquivo `lockfile`, some quando o processo principal sai. Antes disso, a limpeza do perfil falharia, e a próxima abertura o encontraria em uso.
+
+Também no Windows, um auxiliar do Chromium pode ficar mais alguns segundos, e já ficou 15. Ele mede o processador logo que o navegador abre e só sai quando acaba a conta. Não segura o perfil nem os temporários, e a próxima abertura não espera por ele.
 
 ## Regras que não são óbvias
 

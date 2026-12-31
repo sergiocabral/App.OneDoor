@@ -194,4 +194,4 @@ A página abre um WebSocket em `/ws`. Mensagens de texto são JSON com o campo `
 
 ## Ao terminar
 
-Com `POST /api/stop`, `SIGTERM`, `SIGINT` ou `SIGHUP` (o terminal que foi fechado), o servidor fecha as conexões da tela com o código 1001, para de aceitar pedidos e encerra a fila: quem esperava sai como `cancelled` e o sistema aberto termina como `restart`, com o login guardado. O limite é de 15 s. Depois o banco é fechado e o processo sai com código 0.
+Com `POST /api/stop`, `SIGTERM`, `SIGINT` ou `SIGHUP` (o terminal que foi fechado), o servidor fecha as conexões da tela com o código 1001, para de aceitar pedidos e encerra a fila: quem esperava sai como `cancelled` e o sistema aberto termina como `restart`, com o login guardado. O limite é de 25 s. Depois o banco é fechado e o processo sai com código 0.

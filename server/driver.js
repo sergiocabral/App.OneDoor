@@ -685,7 +685,11 @@ async function stop() {
   if (stopping) return {};
   stopping = true;
   await saveCookies().catch(() => {});
-  if (context) await Promise.race([context.close().catch(() => {}), sleep(6000)]);
+  if (!context) return {};
+  // O navegador grava o login ao fechar, e em uma máquina ocupada isso leva mais que uns segundos. Com o servidor do outro lado,
+  // é ele quem decide que já demorou demais. Sem ele, o limite é daqui.
+  const closing = context.close().catch(() => {});
+  await (process.connected ? closing : Promise.race([closing, sleep(6000)]));
   return {};
 }
 

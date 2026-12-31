@@ -637,6 +637,26 @@ test('a machine too slow to prepare the hidden tab still opens the site, in a ta
   }
 });
 
+test('a machine too slow to close the browser at once keeps the login made just before', async () => {
+  sites.reset();
+  const server = await boot({ ONEDOOR_DRIVER: path.join(__dirname, 'slow.js'), FAKE_SLOW: 'close' });
+  const view = await watch(server);
+  try {
+    const system = await server.add({ name: 'Escola', url: sites.url('/senha/') });
+    const { id } = await ready(server, (await open(server, system)).id);
+    signIn(view, 'ana@escola.test');
+    await address(server, (url) => url.endsWith('/senha/'), 'the panel after signing in');
+    await close(server, id);
+    await noBrowser(server);
+    assert.doesNotMatch(server.logs(), /could not erase/);
+    const again = await ready(server, (await open(server, system)).id);
+    assert.equal(again.url, sites.url('/senha/'), 'the site does not ask for the login again');
+    await close(server, again.id);
+  } finally {
+    await server.stop();
+  }
+});
+
 test('the record of a crash, with a piece of the memory, goes away with the opening', { skip: process.platform !== 'linux' && 'crashes a page the Linux way' }, async () => {
   sites.reset();
   const config = fs.mkdtempSync(path.join(os.tmpdir(), 'od-config-'));
