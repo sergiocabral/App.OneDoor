@@ -864,6 +864,13 @@ test('the local command opens a system, reads the page, acts on it and closes', 
     // A senha entra pela entrada padrão, e a quebra de linha do terminal não faz parte dela.
     assert.equal((await run(['fill', id, 'e6', '--stdin', '--slowly'], { input: 'senha com espaço \n' })).code, 0);
     assert.deepEqual(last('fill'), { ref: 'e6', text: 'senha com espaço ', enter: false, slowly: true });
+    // O Windows pode pôr uma marca no começo do texto. Em uma codificação que trocaria os acentos, nada é preenchido.
+    for (const code of ['utf8', 'utf16le']) {
+      assert.equal((await run(['fill', id, 'e6', '--stdin'], { input: Buffer.from(`\uFEFFmaçã ${code}\r\n`, code) })).code, 0);
+      assert.equal(last('fill').text, `maçã ${code}`);
+    }
+    const foreign = await run(['fill', id, 'e6', '--stdin'], { input: Buffer.from('maçã', 'latin1') });
+    assert.deepEqual([foreign.code, /did not arrive in UTF-8/.test(foreign.err), last('fill').text], [2, true, 'maçã utf16le']);
     assert.equal((await run(['fill', id, 'e6', '--', '--texto com traço'])).code, 0);
     assert.equal(last('fill').text, '--texto com traço');
     assert.deepEqual([(await run(['fill', id, 'e6'])).code, (await run(['fill', id, 'e6', 'x', '--stdin'], { input: 'y' })).code], [2, 2]);

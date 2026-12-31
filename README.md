@@ -9,7 +9,7 @@ O programa não conhece nenhum site. Serve para um WhatsApp Web, um banco, uma l
 
 ## Começar
 
-Funciona no Linux, no Windows e no macOS. Você precisa do [Node.js](https://nodejs.org) 26 ou mais novo, do Git e de uns 500 MB livres no disco.
+Funciona no Linux, no Windows e no macOS. Você precisa do [Node.js](https://nodejs.org) 26 ou mais novo, do Git e de 1 GB livre no disco.
 
 ```bash
 git clone https://github.com/sergiocabral/App.OneDoor.git
@@ -54,7 +54,7 @@ node onedoor.js click 12 e14          # age pela referência
 node onedoor.js close 12              # fecha
 ```
 
-Com `npm link`, uma vez, o comando passa a ser só `onedoor`. O [manual do comando](./onedoor.md) traz todas as opções.
+Com `npm link`, uma vez, o comando passa a ser só `onedoor`. Se o PowerShell o recusar, escreva `onedoor.cmd`. O [manual do comando](./onedoor.md) traz todas as opções.
 
 **A IA pode tudo o que você pode na tela, sem pedir confirmação.** Quem dá o limite é o seu pedido e as permissões da ferramenta de IA.
 
