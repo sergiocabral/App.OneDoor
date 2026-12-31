@@ -23,7 +23,9 @@ A One Door roda em dois tipos de processo. O servidor (`main.js`) fica no ar enq
 | Arquivo | Papel | Manual |
 | --- | --- | --- |
 | `start.js` | Liga e desliga: confere o que já está no ar, prepara o navegador e inicia o servidor | [start.md](./start.md) |
-| `browser.js` | O navegador da máquina: baixa, confere que abre e diz o que falta | [browser.md](./browser.md) |
+| `browser.js` | O navegador da máquina: baixa, confere que abre, diz o que falta e o tira | [browser.md](./browser.md) |
+| `uninstall.js` | Tira da máquina o que a One Door pôs fora da pasta do programa | [uninstall.md](./uninstall.md) |
+| `terminal.js` | Pergunta a quem está no terminal e mostra o que é do administrador | [terminal.md](./terminal.md) |
 | `place.js` | A pasta de dados, a porta e o canal do comando | [place.md](./place.md) |
 | `main.js` | Servidor: página, API e tela compartilhada | [main.md](./main.md) |
 | `queue.js` | Fila: um sistema aberto por vez, quem espera, prazo sem uso e estado do login | [queue.md](./queue.md) |

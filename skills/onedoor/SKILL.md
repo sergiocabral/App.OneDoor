@@ -22,6 +22,10 @@ A One Door guarda o login de cada site cadastrado e abre um por vez. A pessoa v�
 
 Na primeira vez, `start` baixa o navegador, e isso leva alguns minutos. Se faltar algo que só o administrador pode fazer, ele mostra um comando com `sudo`: explique à pessoa e só rode se puder. Se disser que faltam as dependências, rode `npm install` na pasta do programa. Deixe a One Door ligada ao terminar, a não ser que a pessoa peça o contrário. `onedoor stop` a desliga.
 
+**Onde ficam os dados.** `start` mostra a pasta, e `onedoor version` a traz em `data`. O padrão é `.onedoor`, na pasta da conta. Ali estão os logins e as senhas guardadas: não leia nem copie esses arquivos sem a pessoa pedir.
+
+**Remover.** Só quando a pessoa pedir: `node onedoor.js uninstall`, na pasta do programa. Ele tira o navegador e o nome curto, mostra o que falta para o administrador e deixa os dados. `--data` apaga também os logins, as senhas e as anotações, e não se desfaz: use só se a pessoa disse que quer apagá-los.
+
 **Se ela roda em outra máquina,** use a conta que a ligou lá: `ssh conta@servidor onedoor list`.
 
 ## Achar ou cadastrar

@@ -461,6 +461,11 @@ textarea.field {
   justify-content: flex-start;
   margin-top: 12px;
 }
+/* O caminho de uma pasta não tem espaço onde quebrar. */
+.zone code {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 textarea.field {
   display: block;
   resize: vertical;

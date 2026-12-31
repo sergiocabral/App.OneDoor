@@ -37,4 +37,7 @@ function prepare() {
   return channel();
 }
 
-module.exports = { PORT, data, channel, prepare };
+// A frase que diz a quem está no terminal onde ficam os dados.
+const about = () => `Your data is in ${data}: the logins, the saved passwords and the notes.`;
+
+module.exports = { PORT, data, channel, prepare, about };

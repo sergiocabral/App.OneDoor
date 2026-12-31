@@ -8,6 +8,7 @@ O servidor e o [comando](../onedoor.md) precisam concordar em duas coisas: a pas
 | `PORT` | A porta padrão da página, 3667. É DOOR no teclado de um telefone |
 | `channel()` | O endereço do canal. Vazio quando esta pasta nunca foi usada |
 | `prepare()` | O mesmo, para quem vai abrir o canal: cria a pasta, com modo `0700` |
+| `about()` | A frase que diz a quem está no terminal onde ficam os dados |
 
 ## O canal
 

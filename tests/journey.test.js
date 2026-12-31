@@ -500,6 +500,7 @@ test('at a computer: settings with a test message, notes, files of the site and 
     await page.getByRole('button', { name: 'Configurações' }).click();
     await page.getByText('Sem servidor informado, nenhum e-mail sai.', { exact: true }).waitFor();
     assert.equal(await field(page, 'Endereço desta página').inputValue(), server.url + '/');
+    await page.getByText(`na pasta ${server.data}.`).waitFor();
     await page.getByRole('button', { name: 'Enviar teste' }).click();
     await page.getByText('Ainda não há por onde enviar. Informe o servidor de envio e salve.').waitFor();
     // Quem recebe é opcional: em branco, as configurações são salvas. Só o teste precisa de um endereço.

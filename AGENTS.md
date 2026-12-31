@@ -22,6 +22,7 @@ A One Door guarda o login de sites e mostra um por vez, para pessoas e IAs. Roda
 - Escreva documentação e comentários em português. Nomes de arquivos, variáveis, códigos de erro e mensagens do terminal ficam em inglês. A página fica em português.
 - Leia o manual ao lado do código antes de mexer: [servidor](./server/README.md), [página](./web/README.md), [comando](./onedoor.md) e [testes](./tests/README.md). Mudou o código, atualize o manual no mesmo pull request. Mudou o que uma IA faz, atualize a [skill](./skills/onedoor/SKILL.md).
 - O repositório é público. Código, manuais, testes, commits e pull requests não levam nomes de clientes, máquinas, domínios, endereços IP nem e-mails de verdade. Nos exemplos, use domínios como `loja.exemplo` e `escola.test`.
+- O que a One Door põe na máquina, `uninstall` tira. Quem escreve em um lugar novo, dentro ou fora da pasta de dados, ensina isso a [server/uninstall.js](./server/uninstall.md).
 - O que muda tem de funcionar nos três sistemas. Caminho de arquivo, sinal de processo, canal local e tecla de atalho são os lugares em que eles diferem.
 
 ## Implementar e testar

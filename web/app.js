@@ -1015,8 +1015,9 @@ async function showHistory() {
 
 async function showSettings() {
   let settings;
+  let folder;
   try {
-    ({ settings } = await api('/api/settings'));
+    [{ settings }, { data: folder }] = await Promise.all([api('/api/settings'), api('/api/version')]);
   } catch (error) {
     return flash(problem(error), 'bad');
   }
@@ -1098,6 +1099,12 @@ async function showSettings() {
       h('label', { for: 's-user' }, 'Usuário', user),
       h('label', { for: 's-password' }, 'Senha', h('small', { text: 'Fica cifrada na máquina da One Door e não aparece de novo.' }), password),
       h('label', { for: 's-from' }, 'Remetente (opcional)', h('small', { text: 'O e-mail que aparece como remetente. Em branco, vale o usuário.' }), from),
+    ),
+    h(
+      'div',
+      { class: 'zone' },
+      h('h3', { text: 'Seus dados' }),
+      h('p', { class: 'hint' }, 'Os logins, as senhas guardadas e as anotações ficam no computador da One Door, na pasta ', h('code', { text: folder }), '.'),
     ),
     trouble,
     done,

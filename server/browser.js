@@ -1,10 +1,10 @@
 'use strict';
-// O navegador da One Door: onde ele fica, como chega a esta máquina e o que falta para ele abrir.
+// O navegador da One Door: onde ele fica, como chega a esta máquina, o que falta para ele abrir e como ele sai.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createInterface } = require('node:readline/promises');
 const { spawnSync } = require('node:child_process');
+const { administrator } = require('./terminal');
 
 // Sem janela, mas o navegador inteiro: é o mesmo que abre com janela, com o leitor de PDF e as listas dele. O isolamento de
 // cada site fica sempre ligado.
@@ -20,8 +20,8 @@ function library() {
   }
 }
 const executable = () => (library(), require('playwright-core').chromium.executablePath());
-// O programa da biblioteca que baixa o navegador e instala o que ele usa.
-const manage = (args) => spawnSync(process.execPath, [path.join(library(), 'cli.js'), ...args], { stdio: 'inherit' }).status === 0;
+// O programa da biblioteca que baixa o navegador, instala o que ele usa e o apaga.
+const manage = (args, stdio = 'inherit') => spawnSync(process.execPath, [path.join(library(), 'cli.js'), ...args], { stdio }).status === 0;
 
 // Abre e fecha o navegador. Devolve o que o impediu, ou nada. O registro da queda de um navegador que não abre ficaria na pasta
 // da conta: ele vai para uma pasta que some no fim.
@@ -39,7 +39,6 @@ function trial() {
   return { kind: 'other', text };
 }
 
-const quoted = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`);
 const WHY = {
   libraries: 'The browser needs system libraries that are not installed on this machine.',
   sandbox: 'This Linux does not let the browser isolate the sites it opens until an administrator allows it, once.',
@@ -58,14 +57,12 @@ async function ensure() {
   }
   let problem = trial();
   if (problem && WHY[problem.kind] && process.platform === 'linux') {
-    const args = [process.execPath, COMMAND, 'setup', '--browser', browser];
-    console.log(`${WHY[problem.kind]}\nOne Door needs this command, once:\n\n  sudo ${args.map(quoted).join(' ')}\n`);
-    console.log('It installs the libraries and the fonts the browser uses, and allows this browser alone to isolate sites.');
-    if (!process.stdin.isTTY) return false;
-    const ask = createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await ask.question('Run it now? [Y/n] ').finally(() => ask.close());
-    if (!/^\s*(y|yes|s|sim)?\s*$/i.test(answer)) return false;
-    if (spawnSync('sudo', args, { stdio: 'inherit' }).status !== 0) return false;
+    const done = await administrator(
+      `${WHY[problem.kind]}\nOne Door needs this command, once:`,
+      [[process.execPath, COMMAND, 'setup', '--browser', browser]],
+      'It installs the libraries and the fonts the browser uses, and allows this browser alone to isolate sites.',
+    );
+    if (!done) return false;
     problem = trial();
   }
   if (!problem) return true;
@@ -96,18 +93,20 @@ async function setup({ browser } = {}) {
   return true;
 }
 
+// Onde fica a regra do AppArmor que autoriza o navegador de uma conta.
+const ruleOf = (account) => `/etc/apparmor.d/onedoor-${account.replace(/[^\w-]/g, '_')}`;
+
 // O Ubuntu só deixa isolar processos quem tem uma regra no AppArmor. Esta vale para o navegador da One Door na conta que é
 // dona dele, e continua valendo quando a versão dele muda.
 function allow(program) {
   const place = program.replace(/[\\"*?[\]{}^]/g, '\\$&').replace(/\/chromium-\d+(?=\/)/, '/chromium-*');
   const { stdout } = spawnSync('stat', ['-c', '%U', program], { encoding: 'utf8' });
-  const owner = stdout.trim().replace(/[^\w-]/g, '_');
-  const file = `/etc/apparmor.d/onedoor-${owner}`;
+  const file = ruleOf(stdout.trim());
   const rule = `# Lets the browser of One Door isolate the sites it opens. Written by: onedoor setup
 abi <abi/4.0>,
 include <tunables/global>
 
-profile onedoor-${owner} "${place}" flags=(unconfined) {
+profile ${path.basename(file)} "${place}" flags=(unconfined) {
   userns,
 }
 `;
@@ -122,7 +121,48 @@ profile onedoor-${owner} "${place}" flags=(unconfined) {
   return true;
 }
 
-module.exports = { HOW, ensure, setup };
+// A regra desta conta, se ela existe.
+function rule() {
+  const file = process.platform === 'linux' ? ruleOf(os.userInfo().username) : '';
+  return file && fs.existsSync(file) ? file : null;
+}
+
+// No Windows, um programa em uso não pode ser apagado, e um auxiliar do navegador leva alguns segundos para sair. Devolve se
+// ninguém mais o usa.
+async function free(file) {
+  if (process.platform !== 'win32') return true;
+  for (let i = 0; i < 80; i++) {
+    try {
+      fs.closeSync(fs.openSync(file, 'r+'));
+      return true;
+    } catch (error) {
+      if (error.code === 'ENOENT') return true;
+      if (i === 0) console.log('Waiting for the browser to finish closing.');
+      await new Promise((done) => setTimeout(done, 500));
+    }
+  }
+  return false;
+}
+
+// Tira o navegador que "ensure" baixou. A biblioteca só apaga o que nenhum outro programa da conta usa. Devolve a pasta e o
+// que houve: "removed", "shared", quando outro programa o usa, "stuck", quando algo não saiu, ou "missing".
+async function remove() {
+  const file = executable();
+  const [folder = ''] = /^.*[\\/]chromium-\d+(?=[\\/])/.exec(file) || [];
+  if (!fs.existsSync(folder)) return { folder, state: 'missing' };
+  const done = (await free(file)) && manage(['uninstall'], 'ignore');
+  // O navegador que outro programa usa continua inteiro, com a marca de que a instalação dele terminou.
+  if (fs.existsSync(folder)) return { folder, state: done && fs.existsSync(path.join(folder, 'INSTALLATION_COMPLETE')) ? 'shared' : 'stuck' };
+  // Sobram as pastas da biblioteca. "rmdir" só apaga a que está vazia.
+  for (const empty of [path.join(path.dirname(folder), '.links'), path.dirname(folder)]) {
+    try {
+      fs.rmdirSync(empty);
+    } catch {}
+  }
+  return { folder, state: 'removed' };
+}
+
+module.exports = { HOW, ensure, setup, rule, remove };
 
 // Como programa, este arquivo só abre e fecha o navegador: é a prova de que esta máquina deixa.
 if (require.main === module) {

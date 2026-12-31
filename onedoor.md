@@ -20,6 +20,9 @@ This machine
   stop                                Turn it off. An open system is closed first and its login is kept.
   setup                               Download the browser and check that it opens, without turning One Door on. On Linux,
                                       when something is missing, it shows the command for the administrator.
+  uninstall [--data]                  Remove from this machine what One Door put outside its own folder, like the browser.
+                                      It asks whether to erase your data too: the logins, the saved passwords and the
+                                      notes. With nobody at the terminal the data stays, unless you give --data.
   guide                               How an AI works with One Door, from turning it on to using a system. Read it first.
 
 Systems
@@ -111,7 +114,7 @@ Answers are JSON on standard output. Exit codes: 0 answer, 1 refused or failed (
 ONEDOOR_DATA changes the data folder, for "start" and for every other command. Default: ~/.onedoor.
 ```
 
-## Ligar e desligar
+## Ligar, desligar e remover
 
 | Comando | O que faz |
 | --- | --- |
@@ -120,6 +123,7 @@ ONEDOOR_DATA changes the data folder, for "start" and for every other command. D
 | `stop` | Fecha o sistema aberto, guarda o login dele e desliga |
 | `setup` | Só prepara o navegador, sem ligar |
 | `version` | Diz se está ligada, em que endereço, com que pasta de dados e em que processo |
+| `uninstall` | Desliga e tira da máquina o navegador e o nome curto do comando. Pergunta se apaga também os dados. É o que `npm run uninstall` roda |
 
 Se a One Door já está ligada, `start` diz onde e termina com 0. Ela não liga com a conta `root`, porque o navegador só isola os sites em uma conta comum.
 
@@ -127,7 +131,9 @@ Se a One Door já está ligada, `start` diz onde e termina com 0. Ela não liga 
 
 **A porta.** O padrão é 3667. `--port`, ou a variável `ONEDOOR_PORT`, escolhe outra. A página só atende nesta máquina.
 
-**A pasta de dados.** O padrão é `.onedoor`, na pasta da conta. A variável `ONEDOOR_DATA` escolhe outra, e vale para `start` e para todos os outros comandos: é por essa pasta que eles acham a One Door ligada. Com duas pastas e duas portas, duas funcionam ao mesmo tempo.
+**A pasta de dados.** O padrão é `.onedoor`, na pasta da conta, e `start` mostra o caminho completo. A variável `ONEDOOR_DATA` escolhe outra, e vale para `start` e para todos os outros comandos: é por essa pasta que eles acham a One Door ligada. Com duas pastas e duas portas, duas funcionam ao mesmo tempo.
+
+**Remover.** `uninstall` só apaga os dados com um sim no terminal ou com `--data`. Sem ninguém no terminal e sem `--data`, eles ficam. O que é do administrador, como a autorização do navegador no Ubuntu, aparece em comandos com `sudo`. No fim falta só apagar a pasta do programa. O que fica de propósito está no [manual da remoção](./server/uninstall.md).
 
 ## O percurso de uma IA
 
