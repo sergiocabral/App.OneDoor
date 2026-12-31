@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { openStore, Refusal } = require('../server/store');
 const { openClipboard } = require('../server/clipboard');
@@ -994,4 +995,10 @@ test('refused tells once a minute, per address, that the site turned a request a
   time = 61000;
   answer(451, undefined, { type: 'document' });
   assert.deepEqual(told.at(-1), { host: 'api.exemplo.com.br', status: 451 });
+});
+
+test('the manual of the command shows the same help that the command prints', () => {
+  const program = path.join(__dirname, '..', 'onedoor.js');
+  const manual = fs.readFileSync(path.join(__dirname, '..', 'onedoor.md'), 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(manual.split('```text\n')[1].split('\n```')[0], execFileSync(process.execPath, [program, 'help'], { encoding: 'utf8' }).trim());
 });

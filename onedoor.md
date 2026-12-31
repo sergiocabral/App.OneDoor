@@ -64,7 +64,8 @@ Opening
 Reading (OPENING is the number given by "open", or the word "current" for whatever is open now)
   snapshot OPENING [--ref REF] [--depth N] [--find TEXT] [--max CHARS] [--plain]
                                       The page as a tree of buttons, fields, links and texts, each with a reference
-                                      like [ref=e12]. --ref shows one branch, --find only the lines with a text.
+                                      like [ref=e12] or [ref=f1e12]. --ref shows one branch, --find only the lines
+                                      with a text.
                                       "pdf": true means that the tab shows a PDF: keep it with press Control+P.
   read OPENING [--ref REF] [--max CHARS] [--plain]
                                       The visible text of the page, or of one element.
@@ -74,8 +75,9 @@ Reading (OPENING is the number given by "open", or the word "current" for whatev
 Acting (REF comes from the last snapshot)
   click OPENING REF [--double] [--right] [--modifiers Control,Shift]
   fill OPENING REF [TEXT] [--stdin] [--enter] [--slowly]
-                                      Replace the content of a field. --stdin reads the text from standard input:
-                                      use it for passwords, so that they never appear in the command line.
+                                      Replace the content of a field. --stdin reads the text from standard input,
+                                      without the line break at its end: use it for passwords, so that they never
+                                      appear in the command line.
   select OPENING REF OPTION...        Choose options of a list, by label or by value.
   press OPENING KEY [--ref REF]       Enter, Escape, Tab, ArrowDown, Control+A... Control+P keeps the page as a PDF,
                                       or the PDF that is open, for "download".
@@ -90,7 +92,8 @@ Acting (REF comes from the last snapshot)
   upload OPENING FILE... [--ref REF]  Give files to the site: to the field or button of REF, or to the request
                                       the site has just made.
   download OPENING [--id N] [--out PATH] [--wait SECONDS] [--force] [--list]
-                                      Save here a file the site downloaded. Without --id, the latest.
+                                      Save here a file the site downloaded. Without --id, the latest. PATH is a
+                                      folder that already exists, or the new file.
   discard OPENING --id N | --all      Delete from the machine of One Door a file the site downloaded, or all of them.
                                       What is left is deleted when the opening ends.
 

@@ -12,7 +12,7 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 
 | Grupo | Testes | O que usa |
 | --- | --- | --- |
-| `unit` | 29 | Só o Node, sem navegador |
+| `unit` | 30 | Só o Node, sem navegador |
 | `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
 | `browser` | 30 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
@@ -68,6 +68,7 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - O erro do navegador vira uma recusa curta, com o motivo que interessa e sem o que foi digitado.
 - As preferências que a One Door põe no perfil do navegador não apagam as outras, e um arquivo estragado não impede a abertura.
 - O texto que uma pessoa cola não volta como cópia, nem com as quebras de linha do Windows.
+- O [manual do comando](../onedoor.md) mostra a mesma ajuda que o comando escreve.
 - Uma tela de login que só pede a senha, porque o site lembrou o usuário, também é de fora. Com um aviso do site na frente, nada é concluído.
 - O que está escrito em um campo de senha não sai na leitura da página, mesmo com alguém digitando ao mesmo tempo.
 - O que uma pessoa fez para entrar vira passos: 18 sequências, com erro e nova tentativa, duas telas, opções marcadas, cliques até o formulário, o olho da senha, busca antes do login, troca de senha, código junto, teclado desenhado e conferência de robô.
