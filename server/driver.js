@@ -7,8 +7,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const session = require('./session');
 const { createOperator } = require('./operate');
-const { createNative, prepare, ENV, FEATURES } = require('./native');
-const { openClipboard } = require('./clipboard');
+const { createNative, prepare, ENV, ARGS, FEATURES } = require('./native');
+const { openClipboard, PATIENCE } = require('./clipboard');
 const { createSignin, WATCHER } = require('./signin');
 const { createRefused } = require('./refused');
 const { HOW } = require('./browser');
@@ -155,13 +155,15 @@ async function open() {
     acceptDownloads: true,
     // O que o site baixa fica na pasta da abertura, que some quando ela termina.
     downloadsPath: path.join(job.tmp, 'downloads'),
-    env: { ...process.env, ...ENV },
+    // Se uma página ou o navegador cair, o registro da queda leva um pedaço da memória: fica com os arquivos da abertura.
+    env: { ...process.env, ...ENV, BREAKPAD_DUMP_LOCATION: path.join(job.tmp, 'crashes') },
     viewport: job.view,
     locale: LANGUAGE,
     timezoneId: zone(),
     // Sem a marca de automação, o site vê um Chromium comum. Com as barras de rolagem, quem vê a tela pode arrastá-las.
     ignoreDefaultArgs: ['--enable-automation', '--hide-scrollbars'],
     args: [
+      ...ARGS,
       `--user-agent=${agentOf(browserVersion)}`,
       `--disable-blink-features=${['AutomationControlled', ...FEATURES].join(',')}`,
       `--disk-cache-dir=${job.cache}`,
@@ -169,6 +171,9 @@ async function open() {
     ],
     timeout: 40000,
   });
+  // As abas com que o navegador nasceu são do site. A escondida vem depois e, em uma máquina lenta, pode ainda estar a
+  // caminho quando o site abrir.
+  const born = context.pages();
   context.on('close', () => {
     if (!stopping) process.exit(3);
   });
@@ -182,11 +187,11 @@ async function open() {
     if (hiding && (await hiding.catch(() => null)) === page) return;
     adopt(page);
   });
-  const own = await Promise.race([openOwn(browserVersion), sleep(5000)]).catch((error) => console.error('clipboard', brief(error)));
+  await Promise.race([openOwn(browserVersion), sleep(PATIENCE)]).catch((error) => console.error('clipboard', brief(error)));
   await restoreCookies();
-  for (const page of context.pages()) if (page !== own) adopt(page);
+  for (const page of born) adopt(page);
   if (!pages.length) adopt(await context.newPage());
-  await Promise.race([native.attached(active), sleep(5000)]);
+  await Promise.race([native.attached(active), sleep(PATIENCE)]);
   // A carga segue sozinha: quem está vendo a tela acompanha.
   go(job.url);
   setInterval(() => saveCookies().catch(() => {}), 60000).unref();
@@ -198,7 +203,6 @@ async function openOwn(version) {
   const page = await hiddenPage();
   clipboard = await openClipboard({ context, page, copied });
   identity = describeBrowser(version, await page.evaluate(() => navigator.userAgentData.brands));
-  return page;
 }
 
 function go(url) {
@@ -466,7 +470,7 @@ async function apply(event) {
   }
   if (event.t === 'p') {
     // O Windows separa as linhas com dois caracteres, e um site espera um.
-    const text = String(event.text || '').slice(0, 60000).replace(/\r\n?/g, '\n');
+    const text = String(event.text || '').replace(/\r\n?/g, '\n').slice(0, 60000);
     if (text) await paste(page, text);
     return;
   }

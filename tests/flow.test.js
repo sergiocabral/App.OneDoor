@@ -817,7 +817,7 @@ test('notes: what was learned about a system comes back at each opening', async 
 test('the local command opens a system, reads the page, acts on it and closes', async () => {
   const server = await boot();
   const view = server.viewer();
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'od-cli-'));
+  const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'od-cli-'))); // no macOS a pasta temporária é um atalho
   try {
     await view.ready();
     view.watch();

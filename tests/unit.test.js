@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { openStore, Refusal } = require('../server/store');
+const { openClipboard } = require('../server/clipboard');
 const session = require('../server/session');
 const { createSecrets } = require('../server/secret');
 const { createMailer, addresses, tidyAddress } = require('../server/mail');
@@ -928,6 +929,29 @@ test('operate leaves the icons out of the reading and keeps every reference', ()
     '- heading "Sem  ícone" [level=1] [ref=e10]',
   ]);
   assert.equal(operate.wording(`Início\n${one}\n  ${two} Vendas ${one} do mês\n\nfim`), 'Início\nVendas do mês\n\nfim');
+});
+
+test('clipboard does not take for a copy the text that left from here, not even with the line breaks of Windows', async () => {
+  // Uma aba de mentira. Como no Windows, o que se escreve volta com dois caracteres em cada quebra de linha.
+  let kept = '';
+  let changed;
+  const page = {
+    route: async () => {},
+    goto: async () => {},
+    exposeFunction: async (name, run) => (changed = run),
+    evaluate: async (work, value) => {
+      if (value !== undefined) return (kept = value.replace(/\n/g, '\r\n')) && true;
+      return /readText/.test(String(work)) ? kept : undefined;
+    },
+  };
+  const copies = [];
+  const clipboard = await openClipboard({ context: { grantPermissions: async () => {} }, page, copied: (text) => copies.push(text) });
+  assert.equal(await clipboard.write('bom dia\nsegue o recado'), true);
+  await changed();
+  assert.deepEqual(copies, []);
+  kept = 'código 1\r\nsegunda linha';
+  await changed();
+  assert.deepEqual(copies, ['código 1\nsegunda linha']);
 });
 
 test('refused tells once a minute, per address, that the site turned a request away', () => {

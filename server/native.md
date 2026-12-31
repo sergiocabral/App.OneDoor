@@ -24,7 +24,7 @@ O arquivo roda dentro do [processo da abertura](./driver.md), que chama `prepare
 
 **Preferências do perfil** (`PREFERENCES`). `prepare` as escreve em `Default/Preferences` antes de cada abertura, sem mexer nas outras. Uma desliga a janela de impressão. Outra só deixa o navegador abrir os endereços que ele mesmo sabe abrir (`WEB`). É a rede de segurança do que escapa da página, como um endereço de aplicativo dentro de um `iframe`: ali só o quadro mostra um erro. As demais desligam o "Salvar a senha?", o preenchimento automático e a conferência de senhas vazadas do Chromium. As janelas deles ninguém veria, e o navegador ainda anotava o usuário digitado em cada site. Quem guarda usuário e senha é a One Door, e só quando alguém pede.
 
-**Opções de abertura.** `FEATURES` é a lista de recursos desligados, e `ENV` traz o idioma das partes que o Chromium desenha dentro da página.
+**Opções de abertura.** `FEATURES` é a lista de recursos desligados. `ENV` e `ARGS` põem em português as partes que o Chromium desenha dentro da página: o Linux lê a primeira, e o Windows, a segunda. No Mac nenhuma das duas vale, e essas partes ficam no idioma do próprio Mac.
 
 **Dois programas em cada página,** que entram antes de o site rodar:
 

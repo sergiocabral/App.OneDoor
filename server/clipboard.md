@@ -13,7 +13,7 @@ O navegador sem janela tem uma área de transferência só dele, separada da que
 | --- | --- |
 | `write(texto)` | Põe o texto na área de transferência. Responde `true` se ela ficou com ele |
 
-Se a preparação falhar, a abertura segue sem ela. O texto colado entra no campo de uma vez (`insertText`), e copiar não traz nada. O motivo vai para o log.
+Se a preparação falhar ou passar de 20 s (`PATIENCE`), a abertura segue sem ela. O texto colado entra no campo de uma vez (`insertText`), e copiar não traz nada. O motivo da falha vai para o log.
 
 ## Como funciona
 
@@ -25,6 +25,7 @@ Só uma página com permissão lê a área de transferência, e nenhum site tem 
 ## Regras que não são óbvias
 
 - **O que uma pessoa cola não volta como cópia.** O texto que acabou de sair daqui é reconhecido e ignorado.
+- **O Windows separa as linhas com dois caracteres.** O texto lido volta a ter um só, para o site e para quem copia receberem o mesmo nos três sistemas.
 - **Só texto.** Uma figura copiada no site não sai da tela.
 - **Um texto copiado com mais de 262.144 letras não é entregue.**
 - **Nada é gravado.** O texto fica na memória do navegador e some com a abertura. Um sistema não vê o que se copiou em outro, e a área de transferência da máquina não é lida nem mudada.

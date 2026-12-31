@@ -1459,6 +1459,7 @@ function renderScreen() {
     fill(veil, content ? content() : []);
     const first = veil.querySelector('input, button[type=submit]');
     if (first) first.focus();
+    else if (key && touchDevice) typing.blur(); // durante uma espera não há onde digitar
     else if (!key && !touchDevice && !dialog.open) typing.focus({ preventScroll: true });
   }
   fit();
@@ -1809,7 +1810,8 @@ typing.addEventListener('compositionend', () => {
 typing.addEventListener('input', () => live() && syncTyping());
 // O texto colado vai inteiro, com as linhas que tem: linha por linha, um site de mensagens enviaria cada uma.
 typing.addEventListener('paste', (event) => {
-  const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+  // O Windows separa as linhas com dois caracteres, e um site espera um.
+  const text = (event.clipboardData ? event.clipboardData.getData('text/plain') : '').replace(/\r\n?/g, '\n');
   if (!live() || !text) return;
   event.preventDefault();
   if (text.length > PASTE) toast('O texto é muito grande. Só o começo foi colado.');
@@ -1869,6 +1871,11 @@ $('go-home').addEventListener('click', () => act('nav', { action: 'home' }));
 $('close').addEventListener('click', () => state.opening && closeOpening(state.opening));
 $('keys').addEventListener('click', () => (document.activeElement === typing ? typing.blur() : typing.focus({ preventScroll: true })));
 $('signed').addEventListener('click', () => state.opening && confirmLogin(state.opening.id));
+// Um botão não tira o foco do campo que recebe o teclado. No celular o teclado fecharia, o texto do botão Teclado mudaria, e
+// os outros podiam trocar de linha antes de o toque valer: ele cairia fora.
+$('screen').addEventListener('mousedown', (event) => {
+  if (document.activeElement === typing && event.target.closest('button')) event.preventDefault();
+});
 // No computador, o teclado volta para a tela depois de qualquer clique nos botões.
 $('screen').addEventListener('click', (event) => {
   if (touchDevice || dialog.open || event.target.closest('#veil')) return;

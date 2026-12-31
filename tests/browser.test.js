@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { startServer, startMail, until, sleep, browsersAlive } = require('./helpers');
@@ -623,6 +624,39 @@ test('the browser introduces itself as a regular one, the same way everywhere', 
   }
 });
 
+test('a machine too slow to prepare the hidden tab still opens the site, in a tab of its own', async () => {
+  sites.reset();
+  const server = await boot({ ONEDOOR_DRIVER: path.join(__dirname, 'slow.js') });
+  try {
+    const system = await server.add({ name: 'Eco', url: sites.url('/eco/') });
+    const { id, tabs } = await ready(server, (await open(server, system)).id);
+    assert.deepEqual(tabs.map((tab) => [tab.url, tab.active]), [[sites.url('/eco/'), true]]);
+    await close(server, id);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('the record of a crash, with a piece of the memory, goes away with the opening', { skip: process.platform !== 'linux' && 'crashes a page the Linux way' }, async () => {
+  sites.reset();
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'od-config-'));
+  const server = await boot({ XDG_CONFIG_HOME: config });
+  try {
+    const system = await server.add({ name: 'Eco', url: sites.url('/eco/') });
+    const { id } = await ready(server, (await open(server, system)).id);
+    for (const line of browsersAlive(server)) if (line.split(' ')[2] === 'renderer') process.kill(Number(line.split(' ')[0]), 'SIGSEGV');
+    const temp = path.join(server.data, 'tmp', `open-${id}`);
+    await until(() => fs.readdirSync(temp, { recursive: true }).some((name) => name.endsWith('.dmp')), 10000, 'the record of the crash');
+    await close(server, id);
+    assert.deepEqual(fs.readdirSync(path.join(server.data, 'tmp')), []);
+    const kept = [config, server.data].flatMap((dir) => fs.readdirSync(dir, { recursive: true }).filter((name) => /\.dmp$|crash/i.test(name)));
+    assert.deepEqual(kept, [], 'nothing about the crash is left in the account or in the data');
+  } finally {
+    await server.stop();
+    fs.rmSync(config, { recursive: true, force: true });
+  }
+});
+
 test('two people press at the same time, and the site gets the click of each one', async () => {
   sites.reset();
   const server = await boot();
@@ -660,7 +694,7 @@ test('two people press at the same time, and the site gets the click of each one
     await until(async () => (await server.state()).watching === 1, 5000, 'the first person to leave');
     two.click(500, 200);
     await downs(7);
-    assert.equal(sites.eco('click').at(-1), 'link');
+    await until(() => sites.eco('click').at(-1) === 'link', 5000, 'the click of who stayed');
     assert.equal(sites.eco('double').length, 0, 'the clicks of two people are never a double click');
     await close(server, id);
   } finally {
@@ -1012,7 +1046,9 @@ test('an AI reads the page by references and acts on them', async () => {
     // Teclas soltas, clique duplo com tecla e botão direito.
     await ai.act('press', { key: 'Escape' });
     await ai.act('press', { key: 'Control+A', ref: at.nome });
-    await until(() => sites.operar('key').includes('Escape') && sites.operar('key').includes('Control'), 10000, 'the keys');
+    // No Mac, a tecla de comando é outra, e quem opera não precisa saber disso.
+    const command = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await until(() => sites.operar('key').includes('Escape') && sites.operar('key').includes(command), 10000, 'the keys');
     await ai.act('click', { ref: at.status, double: true, modifiers: ['Shift', 'Hiper'] });
     assert.deepEqual(await told('double'), 'status');
     assert.equal(sites.reports.find((r) => r.double).shift, true);
@@ -1661,14 +1697,22 @@ test('nothing that was seen or downloaded stays on the disk, and the login does'
   sites.reset();
   const server = await boot();
   const view = await watch(server);
-  // Os arquivos da pasta de dados que contêm um texto, nos dois jeitos em que o Chromium escreve.
-  const holding = (text) =>
-    fs
-      .readdirSync(server.data, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => path.join(entry.parentPath, entry.name))
-      .filter((file) => [text, Buffer.from(text, 'utf16le')].some((bytes) => fs.readFileSync(file).includes(bytes)))
-      .map((file) => path.relative(server.data, file));
+  // Os arquivos da pasta de dados que contêm um texto, nos dois jeitos em que o Chromium escreve. No Windows, o navegador
+  // aberto tranca os bancos dele: com "open", o que não dá para ler agora fica de fora.
+  const windows = process.platform === 'win32';
+  const holding = (text, { open: using = false } = {}) => {
+    const has = (file) => {
+      try {
+        const data = fs.readFileSync(file);
+        return [text, Buffer.from(text, 'utf16le')].some((bytes) => data.includes(bytes));
+      } catch (error) {
+        if (using && windows && error.code === 'EBUSY') return false;
+        throw error;
+      }
+    };
+    const files = fs.readdirSync(server.data, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+    return files.map((entry) => path.join(entry.parentPath, entry.name)).filter(has).map((file) => path.relative(server.data, file));
+  };
   try {
     const system = await server.add({ name: 'Escola', url: sites.url('/senha/') });
     const { id } = await open(server, system);
@@ -1703,23 +1747,30 @@ test('nothing that was seen or downloaded stays on the disk, and the login does'
     await ai.act('goto', { url: sites.url('/arquivos/') });
     await ai.act('click', { ref: ref(await ai.snap(), /link "Baixar planilha"/) });
     await until(async () => (await ai.seen()).downloads.length === 2 && (await ai.seen()).downloads[1].state === 'done', 15000, 'the sheet');
-    // Um texto digitado em um campo comum e outro em um endereço, com tempo para o navegador anotar os dois.
+    // Um texto digitado em um campo comum, outro em um endereço e uma aba fechada, com tempo para o navegador anotar tudo.
     await ai.act('goto', { url: sites.url('/operar/') });
     const form = await ai.snap();
     await ai.act('fill', { ref: ref(form, /textbox "Nome do aluno"/), text: 'Zuleica Inventada' });
     await ai.act('click', { ref: ref(form, /button "Salvar"/) });
     await ai.act('goto', { url: sites.url('/senha/?busca=matricula-inventada') });
-    await until(() => holding('Zuleica Inventada').length && holding('matricula-inventada').length, 20000, 'the browser to write them down');
-    const during = holding('Boleto inventado');
-    assert.ok(during.length > 1 && during.every((file) => file.startsWith(temp)), `the copies live with the opening: ${during}`);
+    await ai.act('tabs', { open: sites.url('/operar/relatorio') });
+    await ai.act('tabs', { close: 1 });
+    // O Windows mantém, em uma pasta da conta, a lista que cada programa mostra na barra de tarefas.
+    const taskbar = windows && path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Recent', 'CustomDestinations');
+    const listed = () => fs.readdirSync(taskbar).filter((name) => fs.readFileSync(path.join(taskbar, name)).includes(Buffer.from('operar/relatorio', 'utf16le')));
+    if (windows) await until(() => listed().length, 20000, 'the browser to write the list of the taskbar');
+    else await until(() => holding('Zuleica Inventada').length && holding('matricula-inventada').length, 20000, 'the browser to write them down');
+    const during = holding('Boleto inventado', { open: true });
+    assert.ok(during.length && during.every((file) => file.startsWith(temp)), `the copies live with the opening: ${during}`);
     const [print] = (await ai.seen()).downloads;
     await discard(print.id);
     assert.deepEqual([(await ai.seen()).downloads.length, fs.readdirSync(downloads).length], [1, 1]);
     await ai.close();
     assert.equal(view.seen.messages.find((m) => m.t === 'ended' && m.id === ai.id).files, 1);
-    for (const text of ['Boleto inventado', '%PDF-', 'Aluno inventado', 'Zuleica Inventada', 'matricula-inventada', 'ana@escola.test']) {
+    for (const text of ['Boleto inventado', '%PDF-', 'Aluno inventado', 'Zuleica Inventada', 'matricula-inventada', 'operar/relatorio', 'ana@escola.test']) {
       assert.deepEqual(holding(text), [], text);
     }
+    if (windows) assert.deepEqual(listed(), [], 'the list of the taskbar');
     assert.deepEqual([fs.readdirSync(path.join(server.data, 'tmp')), fs.existsSync(path.join(server.data, 'cache'))], [[], false]);
 
     const back = await ready(server, (await open(server, system)).id);

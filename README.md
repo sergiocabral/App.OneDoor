@@ -9,7 +9,7 @@ O programa não conhece nenhum site. Serve para um WhatsApp Web, um banco, uma l
 
 ## Começar
 
-Você precisa do [Node.js](https://nodejs.org) 26 ou mais novo, do Git e de uns 500 MB livres no disco.
+Funciona no Linux, no Windows e no macOS. Você precisa do [Node.js](https://nodejs.org) 26 ou mais novo, do Git e de uns 500 MB livres no disco.
 
 ```bash
 git clone https://github.com/sergiocabral/App.OneDoor.git
@@ -21,10 +21,9 @@ npm start
 Na primeira vez, `npm start` baixa o navegador que a One Door usa. No fim ele mostra o endereço da página, `http://127.0.0.1:3667`, que só abre neste computador.
 
 - **No Linux,** pode faltar algo que só o administrador instala. `npm start` mostra o comando com `sudo`, explica e oferece rodá-lo. É uma vez só.
+- **No Windows,** o PowerShell pode recusar o `npm` por causa da regra que bloqueia scripts. Use o Prompt de Comando ou escreva `npm.cmd` no lugar de `npm`.
 - **Para desligar,** aperte Ctrl+C. O login de cada site continua guardado.
 - **Para deixar ligada sem prender o terminal,** use `node onedoor.js start --background` e, para desligar, `node onedoor.js stop`.
-
-Por enquanto a One Door foi testada no Linux. Windows e macOS estão em teste.
 
 ## Usar pela página
 
@@ -65,10 +64,11 @@ Tudo fica no seu computador, na pasta `.onedoor` da sua conta. A One Door não e
 
 - **Quem usa a sua conta neste computador usa os seus logins.** O navegador guarda as sessões como o seu navegador comum. Não há senha para abrir a página.
 - **Usuários e senhas guardados ficam cifrados,** com uma chave na mesma pasta. Copiar a pasta inteira leva os logins e as senhas. Trate a cópia como trataria as senhas.
+- **No Windows, os logins só valem na conta em que foram feitos.** A pasta copiada para outro computador leva as senhas, e os sites pedem login de novo.
 - **O que você digita na tela não é guardado.** O que um site baixa é apagado quando ele fecha.
 - **A página só atende neste computador.** Qualquer programa e qualquer conta dele conseguem abri-la.
 
-Para apagar tudo, desligue a One Door e apague a pasta `.onedoor`.
+Para apagar tudo, desligue a One Door e apague a pasta `.onedoor`. O navegador que ela baixou fica na [pasta do Playwright](./server/browser.md).
 
 ## Em um servidor
 
@@ -82,6 +82,7 @@ Para deixar a One Door sempre ligada, abrir a página de qualquer lugar e ter um
 - **WhatsApp Web.** Cada cadastro ocupa um dos aparelhos conectados do número. Fechado, ele não recebe mensagens e atualiza ao abrir. Chamadas, áudio e vídeo podem não funcionar.
 - **Um link de aplicativo não abre.** Endereços como `mailto:` dependem de um programa instalado, e a tela mostra só o navegador.
 - **O site vê o endereço de internet deste computador.** O navegador segue o proxy configurado nele, como qualquer outro.
+- **Datas em um Mac em inglês.** Nos campos de data que o navegador desenha, a ordem segue o idioma do Mac: em inglês, o mês vem antes do dia.
 
 ## Documentação
 

@@ -180,7 +180,7 @@ Um campo invisível (`#typing`) recebe o que a pessoa digita e a página manda o
 - **Colar**: o texto daqui segue inteiro em uma mensagem `p`, com as quebras de linha que tem. Como texto digitado, cada linha terminaria em `Enter`, e um site de mensagens enviaria uma mensagem por linha. O limite é de 60.000 letras. Acima disso só o começo é colado, e a página avisa. O teclado do celular cola escrevendo no campo, sem avisar: um texto que chega de uma vez com uma quebra de linha no meio também vai em `p`.
 - Quando a página perde o foco, manda `release`, e nenhuma tecla fica presa do outro lado.
 
-No computador, o foco volta para o campo depois de qualquer clique nos botões da tela e quando uma janela, como **Arquivos**, fecha sobre ela. No celular, o teclado só abre e fecha pelo botão **Teclado**.
+No computador, o foco volta para o campo depois de qualquer clique nos botões da tela e quando uma janela, como **Arquivos**, fecha sobre ela. No celular, o teclado só abre e fecha pelo botão **Teclado**: tocar em outro botão com o teclado aberto o deixa aberto, e ele só sai quando uma espera cobre a tela. Se fechasse no toque, o texto do botão mudaria, os vizinhos podiam trocar de linha debaixo do dedo, e o toque cairia fora.
 
 ## Relógios
 

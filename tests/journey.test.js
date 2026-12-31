@@ -64,6 +64,24 @@ function watchErrors(page) {
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
 }
+// Quando um passo falha, o erro diz também o que cada página mostrava.
+async function showing(error, ...pages) {
+  const texts = await Promise.all(pages.map((page) => page.evaluate(() => document.body.innerText).catch(() => 'closed')));
+  return new Error(`${error.message}\nThe page was showing: ${texts.map((text) => JSON.stringify(text.slice(0, 1500))).join(' and ')}`, { cause: error });
+}
+// Clica no meio de um elemento do site, no lugar em que a página o mostra. Como uma pessoa, espera ele aparecer.
+async function press(server, page, selector) {
+  const code = `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; })()`;
+  const { id } = (await server.state()).opening;
+  const place = async () => {
+    const { body } = await server.api('POST', `/api/openings/${id}/act`, { cmd: 'eval', args: { code } });
+    assert.ok(body.result, JSON.stringify(body));
+    return body.result.result;
+  };
+  const at = await spot(page, ...(await until(place, 15000, `${selector} on the site`)));
+  await page.mouse.click(at.x, at.y);
+  await sleep(200);
+}
 // Nada de "null", "undefined" ou "NaN" escrito na página por descuido do código.
 async function tidy(page) {
   const text = await page.evaluate(() => document.body.innerText);
@@ -162,22 +180,22 @@ test('at a computer: register, sign in, keep the login, use the screen, switch a
     at = await spot(page, 150, 250);
     await page.mouse.dblclick(at.x, at.y);
     await until(() => sites.eco('double').includes('copiar'), 5000, 'the double click');
-    await page.keyboard.press('Control+c');
+    await page.keyboard.press('ControlOrMeta+c');
     await until(async () => /copiar/.test(await page.evaluate(() => navigator.clipboard.readText())), 5000, 'the copied word');
     await page.evaluate(() => navigator.clipboard.writeText('colado daqui'));
     at = await spot(page, 100, 136);
     await page.mouse.click(at.x, at.y);
-    await page.keyboard.press('Control+v');
+    await page.keyboard.press('ControlOrMeta+v');
     await until(() => last('value') === 'colado daqui', 10000, 'the pasted text');
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Água');
     await until(() => last('value') === 'Água', 10000, 'select all and type over');
     await page.keyboard.press('Backspace');
     await until(() => last('value') === 'Águ', 10000, 'backspace');
     // Recortar: o texto vem para a área de transferência daqui e sai do campo, sem um "x" no lugar.
     // O Ctrl é solto logo depois do X, antes de a resposta voltar, como faz quem digita.
-    await page.keyboard.press('Control+a');
-    await page.keyboard.press('Control+x');
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+x');
     await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === 'Águ', 5000, 'the cut text');
     await until(() => last('value') === '', 10000, 'the field emptied by the cut');
 
@@ -237,6 +255,8 @@ test('at a computer: register, sign in, keep the login, use the screen, switch a
     assert.equal(await page.locator('.row').count(), 1);
     await tidy(page);
     assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
   } finally {
     await context.close();
     await server.stop();
@@ -376,11 +396,36 @@ test('on a phone: tap, scroll with one finger, zoom with two, keyboard and rotat
       const box = await page.locator('#view').boundingBox();
       return box.width <= 780 && box.y + box.height <= 391 && box.height > 200;
     }, 5000, 'the screen to fit after turning the phone');
+
+    // Um botão não fecha o teclado por conta própria: o texto do botão Teclado mudaria e, em certas larguras, os outros
+    // trocariam de linha debaixo do dedo. A largura em que isso acontece depende das letras de cada máquina.
+    const width = await page.evaluate(() => {
+      const [deck, keys, close] = ['.deck', '#keys', '#close'].map((name) => document.querySelector(name));
+      const place = (label) => ((keys.textContent = label), close.getBoundingClientRect().top);
+      for (let wide = 800; wide > 320; wide -= 5) {
+        deck.style.width = `${wide}px`;
+        const moves = place('Teclado') !== place('Esconder teclado');
+        deck.style.width = '';
+        if (moves) return wide;
+      }
+      return 0;
+    });
+    assert.ok(width, 'a width at which the buttons change lines');
+    await page.setViewportSize({ width, height: 390 });
+    await page.getByRole('button', { name: 'Recarregar a página' }).tap();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'typing', 'the keyboard stays open');
+    await page.getByRole('button', { name: 'Esconder teclado' }).tap();
+    await page.getByRole('button', { name: 'Teclado', exact: true }).waitFor();
+    assert.notEqual(await page.evaluate(() => document.activeElement.id), 'typing', 'and hides when the person asks');
+    await page.getByRole('button', { name: 'Teclado', exact: true }).tap();
+    await page.getByRole('button', { name: 'Esconder teclado' }).waitFor();
     await page.getByRole('button', { name: 'Fechar', exact: true }).tap();
     await page.locator('#screen').waitFor({ state: 'hidden' });
     await row(page, 'Eco').getByText('Novo, sem login').waitFor();
     await tidy(page);
     assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
   } finally {
     await context.close();
     await server.stop();
@@ -430,6 +475,8 @@ test('two people share the screen and learn when it ends', async () => {
     await first.locator('#screen').waitFor({ state: 'hidden', timeout: 20000 });
     await first.locator('#offline').waitFor({ state: 'hidden', timeout: 20000 });
     await row(first, 'Eco').getByRole('button', { name: 'Abrir' }).waitFor();
+  } catch (error) {
+    throw await showing(error, first, second);
   } finally {
     await one.close();
     await two.close();
@@ -601,6 +648,8 @@ test('at a computer: settings with a test message, notes, files of the site and 
     await page.getByRole('button', { name: 'Entendi' }).click();
     await tidy(page);
     assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
   } finally {
     await context.close();
     await server.stop();
@@ -636,7 +685,7 @@ test('lists, dates, pasted text, prints and links of applications, at a computer
     // Duas linhas coladas em um site de mensagens são uma mensagem só.
     const paste = async (text) => {
       await page.evaluate((value) => navigator.clipboard.writeText(value), text);
-      await page.keyboard.press('Control+v');
+      await page.keyboard.press('ControlOrMeta+v');
     };
     await click(900, 100);
     await paste('bom dia\nsegue o recado');
@@ -646,7 +695,8 @@ test('lists, dates, pasted text, prints and links of applications, at a computer
     assert.deepEqual(sites.janelas('enviada'), ['bom dia\nsegue o recado']);
     // Um texto maior que o limite entra até onde cabe, e a página avisa.
     await click(900, 180);
-    await paste('linha\n'.repeat(10001));
+    // As linhas vêm como o Windows as separa, com dois caracteres, e só um conta.
+    await paste('linha\r\n'.repeat(10001));
     await says('O texto é muito grande. Só o começo foi colado.');
     await until(() => (last('texto') || '').length === 60000, 15000, 'the beginning of the long text');
     // O próprio navegador leva dez segundos para imprimir um campo com dez mil linhas, e a impressão vem a seguir.
@@ -654,7 +704,7 @@ test('lists, dates, pasted text, prints and links of applications, at a computer
     await server.api('POST', `/api/openings/${opening.id}/act`, { cmd: 'eval', args: { code: "document.getElementById('texto').value = ''" } });
     // O botão de copiar do site copia para o computador de quem clicou.
     await click(400, 95);
-    await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === 'código 1\nsegunda linha', 10000, 'the text copied by the site');
+    await until(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, '') === 'código 1\nsegunda linha', 10000, 'the text copied by the site');
 
     // O que o site manda imprimir chega em Arquivos, e o arquivo vem para este computador.
     await click(100, 255);
@@ -665,7 +715,7 @@ test('lists, dates, pasted text, prints and links of applications, at a computer
     await tidy(page);
     await page.locator('#dialog').getByRole('button', { name: 'Fechar' }).click();
     // O Ctrl+P daqui imprime o site, e não esta página.
-    await page.keyboard.press('Control+p');
+    await page.keyboard.press('ControlOrMeta+p');
     await says('Download pronto: Secretaria.pdf. Clique em Arquivos para baixar.');
 
     // O motivo de nada acontecer aparece escrito.
@@ -694,7 +744,13 @@ test('lists, dates, pasted text, prints and links of applications, at a computer
     await until(() => last('colada') === 'boa tarde\naté amanhã', 10000, 'the text pasted by the keyboard of the phone');
     assert.equal(sites.janelas('enviada').length, 1, 'nothing was sent');
     await tidy(phone);
+    // Enquanto a One Door testa o login não há onde digitar: o teclado sai da frente.
+    await phone.getByRole('button', { name: 'Já entrei', exact: true }).tap();
+    await phone.getByText('Testando o login', { exact: true }).waitFor();
+    assert.notEqual(await phone.evaluate(() => document.activeElement.id), 'typing', 'the keyboard leaves during a wait');
     assert.deepEqual(errors, [[], []]);
+  } catch (error) {
+    throw await showing(error, page, phone);
   } finally {
     await context.close();
     await pocket.close();
@@ -772,6 +828,8 @@ test('a click on its way when a notice pushes the screen lands where the person 
     // E um aviso surge no meio do uso.
     await aim([[580, 200], [700, 600]], () => server.api('POST', `/api/openings/${id}/down`, {}));
     assert.deepEqual(errors, [[], []]);
+  } catch (error) {
+    throw await showing(error, ...people.map((person) => person.page));
   } finally {
     await desk.close();
     await pocket.close();
@@ -789,21 +847,13 @@ test('the page offers to save the user and the password, signs in alone and help
   const window = page.locator('#dialog');
   const input = (label) => window.getByRole('textbox', { name: label });
   const button = (where, name) => where.getByRole('button', { name, exact: true });
-  // Clica no meio de um elemento do site, no lugar em que a página o mostra.
-  const press = async (selector) => {
-    const code = `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; })()`;
-    const { id } = (await server.state()).opening;
-    const { body } = await server.api('POST', `/api/openings/${id}/act`, { cmd: 'eval', args: { code } });
-    const at = await spot(page, ...body.result.result);
-    await page.mouse.click(at.x, at.y);
-    await sleep(200);
-  };
+  const click = (selector) => press(server, page, selector);
   const enter = async (user, password) => {
-    await press('input[type=text], input[type=email]');
+    await click('input[type=text], input[type=email]');
     await page.keyboard.type(user);
-    await press('input[type=password]');
+    await click('input[type=password]');
     await page.keyboard.type(password);
-    await press('button');
+    await click('button');
   };
   const leave = async () => {
     await button(page, 'Fechar').click();
@@ -928,6 +978,8 @@ test('the page offers to save the user and the password, signs in alone and help
     await leave();
     await row(page, 'Toda vez').locator('.pill', { hasText: 'Entra sozinha' }).waitFor();
     assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
   } finally {
     await context.close();
     await server.stop();
@@ -945,14 +997,7 @@ test('closing before the login is confirmed asks first, files are deleted on req
   const button = (where, name) => where.getByRole('button', { name, exact: true });
   const shut = () => button(page, 'Fechar').click();
   const gone = () => page.locator('#screen').waitFor({ state: 'hidden' });
-  const press = async (selector) => {
-    const code = `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; })()`;
-    const { id } = (await server.state()).opening;
-    const { body } = await server.api('POST', `/api/openings/${id}/act`, { cmd: 'eval', args: { code } });
-    const at = await spot(page, ...body.result.result);
-    await page.mouse.click(at.x, at.y);
-    await sleep(200);
-  };
+  const click = (selector) => press(server, page, selector);
   const start = async (name) => {
     await button(row(page, name), 'Abrir').click();
     await shown(page);
@@ -970,7 +1015,7 @@ test('closing before the login is confirmed asks first, files are deleted on req
     // Com o login pela metade, a página pergunta. Continuar deixa tudo como estava.
     await start('Conversas');
     await strip.getByText('Entre no sistema do jeito que ele pedir.').waitFor();
-    await press('#ler');
+    await click('#ler');
     await shut();
     await window.getByRole('heading', { name: 'O login de Conversas ainda não foi confirmado' }).waitFor();
     await window.getByText('espere o site terminar de carregar e clique em Já entrei').waitFor();
@@ -994,7 +1039,7 @@ test('closing before the login is confirmed asks first, files are deleted on req
     await add(page, 'Outra conversa', sites.url('/carrega/'));
     await start('Outra conversa');
     await strip.getByText('Entre no sistema do jeito que ele pedir.').waitFor();
-    await press('#ler');
+    await click('#ler');
     await shut();
     await button(window, 'Fechar assim mesmo').click();
     await gone();
@@ -1004,7 +1049,7 @@ test('closing before the login is confirmed asks first, files are deleted on req
     await start('Secretaria');
     const sheet = (at) => window.locator('.file').nth(at);
     const download = async (count) => {
-      await press('a');
+      await click('a');
       await until(async () => (await server.state()).opening.downloads.filter((d) => d.state === 'done').length === count, 10000, `${count} files`);
     };
     await download(1);
@@ -1064,11 +1109,13 @@ test('closing before the login is confirmed asks first, files are deleted on req
     // O site recusa um envio: o aviso aparece sobre a imagem.
     await add(page, 'Atendimento', sites.url('/recusa/'));
     await start('Atendimento');
-    await press('#codigo');
+    await click('#codigo');
     await page.locator('#toast').getByText('O site recusou um pedido desta tela (403). Se continuar, ele pode estar bloqueando o endereço de internet da máquina da One Door.').waitFor();
     await shut();
     await gone();
     assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
   } finally {
     await context.close();
     await server.stop();

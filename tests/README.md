@@ -12,12 +12,19 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 
 | Grupo | Testes | O que usa |
 | --- | --- | --- |
-| `unit` | 28 | Só o Node, sem navegador |
+| `unit` | 29 | Só o Node, sem navegador |
 | `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
-| `browser` | 27 | O servidor e o Chromium, contra os sites de mentira |
+| `browser` | 29 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
 | `start` | 3 | O programa inteiro, ligado e desligado pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
+
+No Mac, o navegador segue o idioma do sistema, e os testes que conferem uma data ou um aviso esperam o português. Em um Mac em outro idioma, troque antes só o do navegador dos testes:
+
+```bash
+defaults write com.google.chrome.for.testing AppleLanguages -array pt-BR
+defaults delete com.google.chrome.for.testing AppleLanguages      # desfaz
+```
 
 O grupo `cage` precisa de um Linux com systemd e de `sudo`:
 
@@ -33,6 +40,7 @@ sudo systemd-run --quiet --wait --pipe --collect -p User=$USER -p 'Delegate=memo
 | `helpers.js` | Sobe a One Door em pastas temporárias, fala com ela e sobe o servidor de e-mail de mentira | [helpers.md](./helpers.md) |
 | `sites.js` | Os sites de mentira e um proxy que os serve | [sites.md](./sites.md) |
 | `fake-driver.js` | Processo de abertura de mentira, sem navegador | [fake-driver.md](./fake-driver.md) |
+| `slow.js` | O processo de verdade, em uma máquina em que a aba escondida nunca fica pronta | |
 | `*.test.js` | Um arquivo por grupo, descritos abaixo | |
 
 ## unit
@@ -59,6 +67,7 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - Um envio que o site recusou é contado uma vez por minuto para cada endereço, só com o nome dele e o código. Consultas, respostas em JSON, outros sites e conexões que caíram não contam.
 - O erro do navegador vira uma recusa curta, com o motivo que interessa e sem o que foi digitado.
 - As preferências que a One Door põe no perfil do navegador não apagam as outras, e um arquivo estragado não impede a abertura.
+- O texto que uma pessoa cola não volta como cópia, nem com as quebras de linha do Windows.
 - Uma tela de login que só pede a senha, porque o site lembrou o usuário, também é de fora. Com um aviso do site na frente, nada é concluído.
 - O que está escrito em um campo de senha não sai na leitura da página, mesmo com alguém digitando ao mesmo tempo.
 - O que uma pessoa fez para entrar vira passos: 18 sequências, com erro e nova tentativa, duas telas, opções marcadas, cliques até o formulário, o olho da senha, busca antes do login, troca de senha, código junto, teclado desenhado e conferência de robô.
@@ -122,6 +131,8 @@ A One Door inteira com o Chromium de verdade, contra os [sites de mentira](./sit
 - O recorte tira o texto do campo, sem deixar um `x` no lugar. O Ctrl vale para o atalho seguinte e não fica preso depois de solto.
 - Selecionar tudo e copiar em seguida, sem pausa, traz o texto certo, mesmo com 200 mil letras. O que um botão do site copia vai só para quem clicou, e não toma o lugar do texto que a pessoa cola logo depois. Uma lista de dez mil linhas colada entra inteira.
 - O navegador isola os sites e só fala com o processo que o abriu: não há porta de depuração aberta.
+- Em uma máquina lenta demais para preparar a aba escondida a tempo, o site abre assim mesmo, na aba dele.
+- O registro que o navegador grava quando cai, com um pedaço da memória, some com a abertura (conferido no Linux).
 - Duas pessoas apertam o botão do mouse ao mesmo tempo, e o site recebe o clique de cada uma.
 - O navegador se apresenta como um Chrome comum, do mesmo jeito na página, nos programas de fundo do site e em cada pedido.
 - Quem chega depois vê a tela como ela está agora, mesmo em uma página parada.
@@ -139,14 +150,14 @@ A One Door inteira com o Chromium de verdade, contra os [sites de mentira](./sit
 - A barra de carregamento que anda segura a leitura da tela e o teste do **Já entrei**. A que faz parte da página não segura. A página de passagem de uma sessão que acabou dá lugar à de login, e a senha guardada entra.
 - O envio recusado com código e o recusado na pergunta que o navegador faz antes viram aviso. A recusa em JSON, a consulta e o pedido a outro site, não.
 - Um botão que só tem ícone aparece na leitura sem nome e pode ser clicado.
-- Um PDF visto na tela, o mesmo PDF impresso, uma planilha e um download interrompido não deixam nada em lugar nenhum da pasta de dados depois de fechar, e o login continua. O mesmo vale para o usuário digitado, o texto escrito em um formulário e um endereço visitado. A busca é pelo conteúdo, e não pelo nome do arquivo.
+- Um PDF visto na tela, o mesmo PDF impresso, uma planilha e um download interrompido não deixam nada em lugar nenhum da pasta de dados depois de fechar, e o login continua. O mesmo vale para o usuário digitado, o texto escrito em um formulário e um endereço visitado. A busca é pelo conteúdo, e não pelo nome do arquivo. No Windows, os endereços também saem da lista que a barra de tarefas mostra.
 
 ## journey
 
 O percurso de uma pessoa pela página. Um Chromium sem janela abre a página da One Door, e a One Door abre os sites de mentira. Garante:
 
 - **No computador:** cadastrar com erro e depois certo, abrir, digitar com acento, **Já entrei** com as duas telas, mouse, rolagem, aviso do site, copiar, colar e recortar, esperar a vez, sair da fila, trocar, o botão de voltar do navegador, configurar, esquecer o login e excluir.
-- **No celular:** a página cabe na largura, um toque clica, um dedo rola só a página do site, segurar e arrastar é o arrasto do mouse, dois dedos aproximam só a imagem, o teclado manda texto com acento, apagar e Enter, e virar o aparelho mantém o toque no lugar certo.
+- **No celular:** a página cabe na largura, um toque clica, um dedo rola só a página do site, segurar e arrastar é o arrasto do mouse, dois dedos aproximam só a imagem, o teclado manda texto com acento, apagar e Enter, e virar o aparelho mantém o toque no lugar certo. Com o teclado aberto, tocar em um botão não o fecha nem tira os outros do lugar.
 - **Duas pessoas:** o cadastro aparece para as duas sem recarregar, o que uma digita chega ao site da outra, fechar com outra tela vendo pede confirmação, quem não fechou recebe o motivo, recarregar com a tela aberta volta para a tela, e a página se recupera quando a One Door reinicia.
 - **Configurações, anotações e arquivos, no computador:** salvar sem ninguém para receber, com erro e depois certo, enviar o teste e ver o resultado na janela, trocar o servidor sem a senha e ver a recusa, anotar e remover uma anotação, baixar o que o site baixou, enviar o arquivo que o site pediu e desistir de enviar. Quando uma IA encontra o login caído, quem está na página fica sabendo, o sistema aparece como **Precisa de login** e o e-mail chega ao servidor de mentira.
 - **O que apareceria em outra janela, pela página:** colar duas linhas em uma mensagem, colar um texto maior que o limite e ver o aviso, o botão de copiar do site, baixar o PDF que o site imprimiu, o Ctrl+P que imprime o site e não a página da One Door, logo depois de fechar uma janela, os avisos de aplicativo e de campo obrigatório. No celular, um toque abre a lista e outro escolhe, a data entra pelo teclado do aparelho, e duas linhas coladas por esse teclado são uma mensagem só.
