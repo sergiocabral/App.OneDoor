@@ -24,7 +24,7 @@ async function start(ask, { port, background }) {
   }
   const already = await running(ask);
   if (already) {
-    console.log(`One Door ${already.version} is already running: ${already.address}`);
+    console.log(`One Door ${already.version} is already running: ${already.address}\n${place.about()}`);
     return 0;
   }
   if (!(await require('./browser').ensure())) return 1;
@@ -32,7 +32,7 @@ async function start(ask, { port, background }) {
   if (background) return leaveRunning(ask);
   const { ready } = require('./main');
   await ready;
-  console.log('Open this address in your browser. An AI learns to use it with: node onedoor.js guide');
+  console.log(`Open this address in your browser. An AI learns to use it with: node onedoor.js guide\n${place.about()}`);
   if (process.stdin.isTTY) console.log('Press Ctrl+C to stop.');
   return undefined;
 }
@@ -51,7 +51,7 @@ async function leaveRunning(ask) {
   for (let i = 0; i < 150 && !ended; i++) {
     const now = await running(ask);
     if (now) {
-      console.log(`One Door ${now.version} is running: ${now.address}\nStop it with: node onedoor.js stop`);
+      console.log(`One Door ${now.version} is running: ${now.address}\n${place.about()}\nStop it with: node onedoor.js stop`);
       return 0;
     }
     await sleep(200);
@@ -79,4 +79,4 @@ async function stop(ask) {
   return 1;
 }
 
-module.exports = { start, stop };
+module.exports = { running, start, stop };

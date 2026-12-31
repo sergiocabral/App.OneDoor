@@ -68,6 +68,7 @@ O formulário (`loginForm`) lê `/api/systems/<id>/login` e mostra os campos com
 - Quem troca o servidor ou o usuário digita a senha de novo. Sem ela, o servidor recusa com `password_required`, a janela mostra o motivo e nada muda.
 - Quem recebe os avisos é opcional. Em branco, as configurações são salvas do mesmo jeito e nenhum aviso sai. Só o **Enviar teste** precisa de um endereço, e a janela diz isso.
 - Uma linha diz se há por onde o e-mail sair: pelo servidor informado ou por lugar nenhum.
+- **Seus dados** mostra a pasta de dados, que vem de `/api/version`. É só leitura.
 - **Enviar teste** salva antes de enviar, para o teste valer para o que está na tela. O resultado aparece na própria janela: para quem foi, ou por que não saiu.
 - O motivo de um envio que falha vem em `reason`, e a tabela `MAIL` o traduz. A resposta do servidor de envio só aparece quando o motivo sozinho não basta (`other` e `envelope`).
 

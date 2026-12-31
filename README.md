@@ -18,12 +18,13 @@ npm install
 npm start
 ```
 
-Na primeira vez, `npm start` baixa o navegador que a One Door usa. No fim ele mostra o endereço da página, `http://127.0.0.1:3667`, que só abre neste computador.
+Na primeira vez, `npm start` baixa o navegador que a One Door usa. No fim ele mostra o endereço da página, `http://127.0.0.1:3667`, que só abre neste computador, e a [pasta dos seus dados](#seus-dados).
 
 - **No Linux,** pode faltar algo que só o administrador instala. `npm start` mostra o comando com `sudo`, explica e oferece rodá-lo. É uma vez só.
 - **No Windows,** o PowerShell pode recusar o `npm` por causa da regra que bloqueia scripts. Use o Prompt de Comando ou escreva `npm.cmd` no lugar de `npm`.
 - **Para desligar,** aperte Ctrl+C ou feche o terminal. O login de cada site continua guardado. No Windows, se o terminal perguntar se deve finalizar o arquivo em lotes, responda `S`.
 - **Para deixar ligada sem prender o terminal,** use `node onedoor.js start --background` e, para desligar, `node onedoor.js stop`.
+- **Para atualizar,** desligue, rode `git pull` e `npm install` e ligue de novo. Os seus dados continuam.
 
 ## Usar pela página
 
@@ -60,7 +61,17 @@ Com `npm link`, uma vez, o comando passa a ser só `onedoor`. Se o PowerShell o 
 
 ## Seus dados
 
-Tudo fica no seu computador, na pasta `.onedoor` da sua conta. A One Door não envia nada a ninguém: só acessa os sites que você cadastra, o endereço de onde baixa o navegador e, se você configurar, o seu servidor de e-mail.
+Tudo fica no seu computador, na pasta `.onedoor` da sua conta:
+
+| Sistema | Pasta |
+| --- | --- |
+| Windows | `C:\Users\<sua conta>\.onedoor` |
+| macOS | `/Users/<sua conta>/.onedoor`, que o Finder não mostra por ser oculta |
+| Linux | `/home/<sua conta>/.onedoor`, também oculta |
+
+O caminho exato aparece no terminal quando ela liga e em **Configurações**, na página.
+
+A One Door não envia nada a ninguém: só acessa os sites que você cadastra, o endereço de onde baixa o navegador e, se você configurar, o seu servidor de e-mail.
 
 - **Quem usa a sua conta neste computador usa os seus logins.** O navegador guarda as sessões como o seu navegador comum. Não há senha para abrir a página.
 - **Usuários e senhas guardados ficam cifrados,** com uma chave na mesma pasta. Copiar a pasta inteira leva os logins e as senhas. Trate a cópia como trataria as senhas.
@@ -68,7 +79,19 @@ Tudo fica no seu computador, na pasta `.onedoor` da sua conta. A One Door não e
 - **O que você digita na tela não é guardado.** O que um site baixa é apagado quando ele fecha.
 - **A página só atende neste computador.** Qualquer programa e qualquer conta dele conseguem abri-la.
 
-Para apagar tudo, desligue a One Door e apague a pasta `.onedoor`. O navegador que ela baixou fica na [pasta do Playwright](./server/browser.md).
+## Remover
+
+Na pasta do programa:
+
+```bash
+npm run uninstall
+```
+
+O comando desliga a One Door, apaga o navegador que ela baixou e tira o nome curto `onedoor`, se você o criou. Antes, mostra a pasta dos seus dados e pergunta se apaga também. Só um sim apaga: com Enter, eles ficam.
+
+Apagar os dados não avisa os sites. No WhatsApp, por exemplo, este computador continua entre os aparelhos conectados até você o tirar da lista, no celular.
+
+No Linux, pode faltar uma parte do administrador, e o comando com `sudo` aparece na tela. No fim, apague a pasta `App.OneDoor`. Se você já a apagou, baixe de novo no mesmo lugar, rode `npm install` e depois o comando. O [manual da remoção](./server/uninstall.md) diz o que fica de propósito.
 
 ## Em um servidor
 

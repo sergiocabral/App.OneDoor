@@ -84,6 +84,7 @@ Em **Configurações**:
 - **Endereço desta página.** Vai no aviso, para a pessoa saber onde entrar. Em um servidor, é também o endereço que a One Door passa a aceitar.
 - **Servidor de envio.** Servidor, porta, usuário e senha do seu provedor de e-mail. A senha fica cifrada e não aparece de novo. Para trocar o servidor ou o usuário, informe a senha outra vez.
 - **Enviar teste.** Salva e manda uma mensagem de teste a quem recebe os avisos. O resultado aparece na própria janela.
+- **Seus dados.** A pasta em que ficam os logins, as senhas guardadas e as anotações, no computador em que a One Door roda. É só para saber: por aqui ela não muda.
 
 ## Um por vez
 

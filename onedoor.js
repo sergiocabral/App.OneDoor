@@ -22,6 +22,9 @@ This machine
   stop                                Turn it off. An open system is closed first and its login is kept.
   setup                               Download the browser and check that it opens, without turning One Door on. On Linux,
                                       when something is missing, it shows the command for the administrator.
+  uninstall [--data]                  Remove from this machine what One Door put outside its own folder, like the browser.
+                                      It asks whether to erase your data too: the logins, the saved passwords and the
+                                      notes. With nobody at the terminal the data stays, unless you give --data.
   guide                               How an AI works with One Door, from turning it on to using a system. Read it first.
 
 Systems
@@ -314,13 +317,14 @@ const flag = { type: 'boolean' };
 const text = { type: 'string' };
 
 const COMMANDS = {
-  // Estes quatro falam com quem está no terminal, e não em JSON.
+  // Estes cinco falam com quem está no terminal, e não em JSON.
   start: {
     options: { port: text, background: flag },
     run: async ({ values }) => ({ code: await require('./server/start').start(call, { port: whole(values.port, 'port', 1, 65535), background: !!values.background }) }),
   },
   stop: { run: async () => ({ code: await require('./server/start').stop(call) }) },
   setup: { options: { browser: text }, run: async ({ values }) => ({ code: (await require('./server/browser').setup(values)) ? 0 : 1 }) },
+  uninstall: { options: { data: flag }, run: async ({ values }) => ({ code: await require('./server/uninstall').uninstall(call, values) }) },
   // Sem o cabeçalho, que só as ferramentas leem, e com o caminho inteiro dos arquivos que ele cita.
   guide: {
     run: async () => {

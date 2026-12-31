@@ -12,11 +12,11 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 
 | Grupo | Testes | O que usa |
 | --- | --- | --- |
-| `unit` | 29 | Só o Node, sem navegador |
+| `unit` | 30 | Só o Node, sem navegador |
 | `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
 | `browser` | 30 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
-| `start` | 3 | O programa inteiro, ligado e desligado pelo comando |
+| `start` | 6 | O programa inteiro, ligado, desligado e removido pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
 
 No Mac, o navegador segue o idioma do sistema, e os testes que conferem uma data ou um aviso esperam o português. Em um Mac em outro idioma, troque antes só o do navegador dos testes:
@@ -68,6 +68,7 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - O erro do navegador vira uma recusa curta, com o motivo que interessa e sem o que foi digitado.
 - As preferências que a One Door põe no perfil do navegador não apagam as outras, e um arquivo estragado não impede a abertura.
 - O texto que uma pessoa cola não volta como cópia, nem com as quebras de linha do Windows.
+- O [manual do comando](../onedoor.md) mostra a mesma ajuda que o comando escreve.
 - Uma tela de login que só pede a senha, porque o site lembrou o usuário, também é de fora. Com um aviso do site na frente, nada é concluído.
 - O que está escrito em um campo de senha não sai na leitura da página, mesmo com alguém digitando ao mesmo tempo.
 - O que uma pessoa fez para entrar vira passos: 18 sequências, com erro e nova tentativa, duas telas, opções marcadas, cliques até o formulário, o olho da senha, busca antes do login, troca de senha, código junto, teclado desenhado e conferência de robô.
@@ -160,7 +161,7 @@ O percurso de uma pessoa pela página. Um Chromium sem janela abre a página da 
 - **No computador:** cadastrar com erro e depois certo, abrir, digitar com acento, **Já entrei** com as duas telas, mouse, rolagem, aviso do site, copiar, colar e recortar, esperar a vez, sair da fila, trocar, o botão de voltar do navegador, configurar, esquecer o login e excluir.
 - **No celular:** a página cabe na largura, um toque clica, um dedo rola só a página do site, segurar e arrastar é o arrasto do mouse, dois dedos aproximam só a imagem, o teclado manda texto com acento, apagar e Enter, e virar o aparelho mantém o toque no lugar certo. Com o teclado aberto, tocar em um botão não o fecha nem tira os outros do lugar, e ele sai da frente durante uma espera.
 - **Duas pessoas:** o cadastro aparece para as duas sem recarregar, o que uma digita chega ao site da outra, fechar com outra tela vendo pede confirmação, quem não fechou recebe o motivo, recarregar com a tela aberta volta para a tela, e a página se recupera quando a One Door reinicia.
-- **Configurações, anotações e arquivos, no computador:** salvar sem ninguém para receber, com erro e depois certo, enviar o teste e ver o resultado na janela, trocar o servidor sem a senha e ver a recusa, anotar e remover uma anotação, baixar o que o site baixou, enviar o arquivo que o site pediu e desistir de enviar. Quando uma IA encontra o login caído, quem está na página fica sabendo, o sistema aparece como **Precisa de login** e o e-mail chega ao servidor de mentira.
+- **Configurações, anotações e arquivos, no computador:** ver a pasta dos dados, salvar sem ninguém para receber, com erro e depois certo, enviar o teste e ver o resultado na janela, trocar o servidor sem a senha e ver a recusa, anotar e remover uma anotação, baixar o que o site baixou, enviar o arquivo que o site pediu e desistir de enviar. Quando uma IA encontra o login caído, quem está na página fica sabendo, o sistema aparece como **Precisa de login** e o e-mail chega ao servidor de mentira.
 - **O que apareceria em outra janela, pela página:** colar duas linhas em uma mensagem, colar um texto maior que o limite e ver o aviso, o botão de copiar do site, baixar o PDF que o site imprimiu, o Ctrl+P que imprime o site e não a página da One Door, logo depois de fechar uma janela, os avisos de aplicativo e de campo obrigatório. No celular, um toque abre a lista e outro escolhe, a data entra pelo teclado do aparelho, e duas linhas coladas por esse teclado são uma mensagem só.
 - **Um clique a caminho quando a imagem se move,** com o mouse e com o dedo: uma faixa some e outra surge no instante do clique, e ele cai no ponto do site em que a pessoa mirou. Um clique dado depois usa a posição nova.
 - **Entrar sozinha, pela página:** a oferta depois do **Já entrei**, o formulário com os nomes do site, o login caído que se resolve sozinho, a senha recusada, a troca da senha guardada ali mesmo, **Configurar** com cada situação, e um site que pede login a cada abertura, com alguém que digita antes de a One Door terminar de ler a tela.
@@ -171,11 +172,17 @@ O percurso de uma pessoa pela página. Um Chromium sem janela abre a página da 
 
 ## start
 
-O caminho de quem acabou de instalar, pelo comando e com o navegador de verdade. Garante:
+O caminho de quem acabou de instalar, pelo comando e com o navegador de verdade, até remover. Garante:
 
 - Ligada fora do terminal, a One Door responde ao comando, abre um site e, ao desligar, não deixa navegador, arquivo temporário nem canal. O cadastro fica. Ligar duas vezes não muda nada.
 - Ligada no terminal, ela só atende nesta máquina, avisa quando a porta está ocupada e termina com Ctrl+C.
+- Ao ligar, ela diz onde estão os dados.
+- `uninstall` desliga a One Door e tira o navegador e o nome curto. O que está em uma pasta do administrador fica, com o comando para tirá-lo. Os dados também ficam. Com `--data` eles saem, o que não é da One Door continua na pasta, e o comando lembra que os sites não ficam sabendo.
+- Com uma pessoa no terminal, `uninstall` pergunta antes de apagar os dados, e só um sim apaga. O navegador que outro programa usa fica.
+- No Linux, um navegador sem autorização para abrir não deixa registro da queda na conta.
 - O guia para a IA vem com o programa, e os arquivos que ele cita abrem de qualquer pasta.
+
+Os testes de `uninstall` usam um navegador de mentira e uma pasta global do npm só deles. O navegador e o comando `onedoor` da sua máquina ficam como estão. A remoção de verdade é o último passo do grupo rápido no GitHub.
 
 ## cage
 

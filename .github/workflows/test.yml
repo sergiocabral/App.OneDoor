@@ -57,3 +57,12 @@ jobs:
         run: npm link && onedoor help | head -1
       - if: matrix.group == 'quick'
         run: npm audit --omit=dev
+      # No fim, "uninstall" tira tudo de verdade. A parte do administrador ele só mostra, e ela roda aqui.
+      - if: matrix.group == 'quick'
+        name: Uninstall
+        run: |
+          npm run uninstall | tee uninstall.txt
+          eval "$(grep -E '^ +sudo ' uninstall.txt)"
+          folder="$(sed -n 's/^Removed the browser: //p' uninstall.txt | tr -d '\r')"
+          test -n "$folder"
+          if [ -e "$folder" ] || command -v onedoor || ls /etc/apparmor.d/onedoor-*; then exit 1; fi
