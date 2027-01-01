@@ -1,6 +1,6 @@
 {
   "name": "onedoor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Guarda o login de qualquer site e deixa pessoas e IAs usarem o mesmo navegador, um sistema por vez",
   "license": "MIT",
