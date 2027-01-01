@@ -139,7 +139,7 @@ const commands = {
   async start(args) {
     job = args;
     kind = new URL(job.url).hostname.split('.')[0];
-    record({ start: kind, view: job.view, cache: job.cache });
+    record({ start: kind, view: job.view, cache: job.cache, exit: job.exit });
     if (kind === 'fail') throw Object.assign(new Error('no browser'), { code: 'browser_failed' });
     if (kind === 'slow') await sleep(1200);
     // O navegador de verdade guarda no cache uma cópia do que passou pela tela.

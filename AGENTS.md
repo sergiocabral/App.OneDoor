@@ -4,7 +4,7 @@ A One Door guarda o login de sites e mostra um por vez, para pessoas e IAs. Roda
 
 ## O que não muda sem decisão do dono
 
-- **Ela é neutra e basta a si mesma.** Nada no repositório cita ou depende da máquina, da rede, da empresa ou dos sistemas de quem a usa. Instalar é `npm install` e `npm start`. VPN, proxy e domínio são assunto da máquina, não do programa.
+- **Ela é neutra e basta a si mesma.** Nada no repositório cita ou depende da máquina, da rede, da empresa ou dos sistemas de quem a usa. Instalar é `npm install` e `npm start`. VPN e domínio são assunto da máquina: o programa só conhece o endereço das saídas para a internet que alguém cadastrou nele.
 - **Qualquer site é cadastrado pela página ou pelo comando.** O código não conhece nenhum sistema. Um tipo só ganha código quando existir um arquivo dele em [automations](./automations/README.md).
 - **Um navegador por vez,** com fila e, onde o systemd permite, um teto de memória por abertura. Ela tem de caber em uma máquina pequena, junto de outros programas.
 - **A segurança fica fora da aplicação:** a conta do sistema operacional e, em um servidor, o proxy com senha na frente da página. Não há login por pessoa nem níveis de permissão. Quem chega à página ou ao comando vê e controla tudo o que está cadastrado.
@@ -13,6 +13,7 @@ A One Door guarda o login de sites e mostra um por vez, para pessoas e IAs. Roda
 - **O login caído só é percebido no uso.** Não há conferência periódica. O e-mail só sai quando uma IA encontra o login caído, um por queda, e só se houver alguém na lista de quem recebe, que é opcional e começa em branco. Para a pessoa, basta a mensagem na tela.
 - **Nada do que é digitado na tela é guardado ou registrado.** O reconhecimento do login e a gravação dos passos para entrar usam só rótulos de campos, botões, links e títulos. Usuário e senha só ficam guardados quando alguém os informa no formulário próprio ou pelo comando, cifrados com a chave da pasta de dados, e não voltam por nenhum caminho.
 - **A senha guardada é apresentada uma vez por queda.** Se o site recusar, a entrada automática para até alguém agir.
+- **Um sistema com uma saída para a internet escolhida nunca vai por outro caminho.** Sem ela, ele não abre, e quem pediu fica sabendo o motivo.
 - **Depois de fechar um sistema, só fica o que o login precisa.**
 - **A página é só em português.**
 

@@ -1,6 +1,7 @@
 'use strict';
 // Sites de mentira para os testes: cada pasta imita um jeito de entrar. Nenhum dado é real.
 const http = require('node:http');
+const net = require('node:net');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -774,6 +775,8 @@ function startSites() {
 function startProxy(port) {
   const seen = [];
   const proxy = http.createServer((req, res) => {
+    // Quem só quer saber se ele responde não vai a site nenhum.
+    if (req.url === '*') return res.end();
     seen.push(req.url);
     const target = new URL(req.url);
     const forward = http.request(
@@ -802,4 +805,46 @@ function startProxy(port) {
   });
 }
 
-module.exports = { startSites, startProxy, ACCOUNT, BOLETIM, BOLETO };
+// O mesmo, em SOCKS5: recebe o nome do site e a porta, e liga quem pediu aos sites de mentira.
+function startSocks(port) {
+  const seen = [];
+  const sockets = new Set();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.on('close', () => sockets.delete(socket));
+    let heard = Buffer.alloc(0);
+    let greeted = false;
+    socket.on('data', function talk(chunk) {
+      heard = Buffer.concat([heard, chunk]);
+      if (!greeted) {
+        if (heard.length < 2 || heard.length < 2 + heard[1]) return;
+        heard = heard.subarray(2 + heard[1]);
+        greeted = true;
+        socket.write(Buffer.from([5, 0]));
+      }
+      if (heard.length < 5 || heard.length < 7 + heard[4]) return;
+      socket.off('data', talk);
+      const end = 5 + heard[4];
+      seen.push(`${heard.toString('latin1', 5, end)}:${heard.readUInt16BE(end)}`);
+      const site = net.connect(port, '127.0.0.1', () => {
+        socket.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        site.write(heard.subarray(end + 2));
+        socket.pipe(site).pipe(socket);
+      });
+      site.on('error', () => socket.destroy());
+      socket.on('close', () => site.destroy());
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      resolve({
+        url: `socks5://127.0.0.1:${server.address().port}`,
+        seen,
+        close: () => new Promise((done) => (sockets.forEach((socket) => socket.destroy()), server.close(done))),
+      });
+    });
+  });
+}
+
+module.exports = { startSites, startProxy, startSocks, ACCOUNT, BOLETIM, BOLETO };

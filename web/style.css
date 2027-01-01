@@ -72,6 +72,7 @@ button,
 }
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -99,6 +100,7 @@ button:not(:disabled):hover {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea.field:focus-visible {
   outline: 3px solid #67bccc;
   outline-offset: 3px;
@@ -280,6 +282,10 @@ small {
   background: #fff4e5;
   color: var(--amber);
 }
+.chip.exit {
+  background: #e3f1f4;
+  color: var(--brand);
+}
 .pill {
   display: inline-flex;
   align-items: center;
@@ -383,6 +389,7 @@ label small,
 input[type='text'],
 input[type='url'],
 input[type='password'],
+select,
 textarea.field {
   width: 100%;
   margin-top: 6px;
@@ -510,6 +517,11 @@ textarea.field {
 .note div {
   margin-top: 4px;
   justify-content: space-between;
+  flex-wrap: wrap;
+}
+.note span {
+  display: flex;
+  gap: 16px;
 }
 .note small,
 .file small {

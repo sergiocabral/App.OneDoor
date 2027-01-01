@@ -2,13 +2,14 @@
 // A One Door inteira com o Chromium de verdade, contra os sites de mentira de tests/sites.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const dgram = require('node:dgram');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { startServer, startMail, until, sleep, browsersAlive, noBrowser } = require('./helpers');
-const { startSites, startProxy, ACCOUNT, BOLETIM, BOLETO } = require('./sites');
+const { startSites, startProxy, startSocks, ACCOUNT, BOLETIM, BOLETO } = require('./sites');
 
 let sites;
 test.before(async () => {
@@ -569,6 +570,92 @@ test('the browser follows the proxy of this machine', { skip: process.platform !
     await close(server, alone.id);
   } finally {
     await server.stop();
+  }
+});
+
+// A saída vai para o navegador na linha de comando, e vale nos três sistemas.
+test('a system goes out only by the exit chosen for it, and the others go on as before', async () => {
+  const machine = await startProxy(sites.port);
+  const vpn = await startProxy(sites.port);
+  const socks = await startSocks(sites.port);
+  sites.reset();
+  const server = await boot({ http_proxy: machine.url, no_proxy: '' });
+  const hosts = (seen) => [...new Set(seen.map((asked) => new URL(asked).host))];
+  try {
+    ok(await server.web('POST', '/api/exits', { name: 'VPN', url: vpn.url }));
+    ok(await server.web('POST', '/api/exits', { name: 'SSH', url: socks.url }));
+    // Só a saída conhece este nome. Ela vale mais que o proxy da máquina, e por ela passa o site e mais nada.
+    const far = await server.add({ name: 'Fora daqui', url: 'http://escola.test/eco/', exit: 'VPN' });
+    const first = await ready(server, (await open(server, far)).id);
+    assert.deepEqual([first.exit, first.note.code], ['VPN', 'sign_in']);
+    await close(server, first.id);
+    assert.deepEqual([hosts(vpn.seen), machine.seen, socks.seen], [['escola.test'], [], []]);
+    ok(await server.web('POST', `/api/systems/${far.id}`, { exit: 'SSH' }));
+    const second = await ready(server, (await open(server, far)).id);
+    assert.deepEqual([second.exit, second.note.code], ['SSH', 'sign_in']);
+    await close(server, second.id);
+    assert.deepEqual([[...new Set(socks.seen)], machine.seen], [['escola.test:80'], []]);
+
+    // Um endereço desta máquina também vai por ela, e é o que mostra que não há outro caminho: sem ela, ninguém bate à porta.
+    vpn.seen.length = 0;
+    const near = await server.add({ name: 'Nesta máquina', url: sites.url('/igual/'), exit: 'VPN' });
+    const { id } = await ready(server, (await open(server, near)).id);
+    assert.deepEqual(hosts(vpn.seen), [`127.0.0.1:${sites.port}`]);
+    await vpn.close();
+    sites.hits.length = 0;
+    const reload = await server.api('POST', `/api/openings/${id}/act`, { cmd: 'goto', args: { action: 'reload' } });
+    assert.deepEqual([reload.body.error, reload.body.detail], ['load_failed', 'ERR_PROXY_CONNECTION_FAILED']);
+    await close(server, id);
+    const { id: refused } = await open(server, near);
+    await closed(server);
+    assert.equal(ok(await server.api('GET', `/api/openings/${refused}`)).opening.result, 'exit_down');
+    assert.deepEqual(sites.hits, []);
+
+    // Quem não escolheu saída segue pelo caminho da máquina, e não sente falta de nenhuma.
+    const free = await server.add({ name: 'Livre', url: sites.url('/igual/') });
+    await close(server, (await ready(server, (await open(server, free)).id)).id);
+    assert.ok(sites.hits.includes('GET /igual/'), JSON.stringify(sites.hits));
+    await noBrowser(server);
+  } finally {
+    await server.stop();
+    for (const proxy of [machine, vpn, socks]) await proxy.close();
+  }
+});
+
+// Uma chamada de voz ou de vídeo procura o caminho mais curto até o outro lado, por fora do proxy, e assim contaria o endereço
+// verdadeiro da máquina. O Chromium ignora em silêncio uma opção que não conhece: se ela mudar de nome, é aqui que se descobre.
+const HERE = Object.values(os.networkInterfaces()).flat().find((card) => card.family === 'IPv4' && !card.internal)?.address;
+test('a call made by the site does not go around the exit', { skip: (process.platform !== 'linux' || !HERE) && 'needs a Linux machine with a network card' }, async () => {
+  const vpn = await startProxy(sites.port);
+  let packets = 0;
+  const outside = dgram.createSocket('udp4').on('message', () => packets++);
+  await new Promise((resolve) => outside.bind(0, HERE, resolve));
+  sites.reset();
+  const server = await boot();
+  const code = `async () => {
+    const call = new RTCPeerConnection({ iceServers: [{ urls: 'stun:${HERE}:${outside.address().port}' }] });
+    call.createDataChannel('x');
+    await call.setLocalDescription(await call.createOffer());
+    await new Promise((done) => setTimeout(done, 2000));
+    call.close();
+  }`;
+  const sent = async (system) => {
+    packets = 0;
+    const { id } = await ready(server, (await open(server, system)).id);
+    ok(await server.api('POST', `/api/openings/${id}/act`, { cmd: 'eval', args: { code } }));
+    await close(server, id);
+    return packets;
+  };
+  try {
+    ok(await server.web('POST', '/api/exits', { name: 'VPN', url: vpn.url }));
+    const system = await server.add({ name: 'Chamada', url: sites.url('/igual/') });
+    assert.ok((await sent(system)) > 0, 'without an exit, the call looks for the way by itself');
+    ok(await server.web('POST', `/api/systems/${system.id}`, { exit: 'VPN' }));
+    assert.equal(await sent(system), 0);
+  } finally {
+    await server.stop();
+    await vpn.close();
+    outside.close();
   }
 });
 

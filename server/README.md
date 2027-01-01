@@ -10,6 +10,7 @@ A One Door roda em dois tipos de processo. O servidor (`main.js`) fica no ar enq
 - `main.js` entrega os pedidos à fila (`queue.js`), que decide quem abre, quem espera e quando fechar.
 - A fila pede ao `machine.js` um processo para a abertura. Onde o systemd permite, ele nasce em um grupo com teto de memória.
 - Servidor e processo da abertura conversam só pelo canal entre processos do Node. Num sentido vão comandos com resposta. No outro voltam eventos: quadros da tela, endereço, abas e avisos do site.
+- Antes de ligar o navegador de um sistema que tem uma saída para a internet escolhida, a fila pergunta a ela se serve (`exits.js`).
 - `session.js` trabalha dos dois lados. O processo da abertura lê a tela com ele. A fila compara essa leitura com as telas guardadas no banco (`store.js`).
 - `operate.js` roda dentro do processo da abertura. É por ele que uma IA lê a página como texto e age por referência, sem ver a imagem.
 - `native.js` também roda ali. A tela compartilhada leva só a página, e ele traz para dentro dela, ou transforma em arquivo ou recado, o que o Chromium mostraria em uma janela própria: a lista de um campo, a impressão, a pergunta "abrir o aplicativo?".
@@ -30,6 +31,7 @@ A One Door roda em dois tipos de processo. O servidor (`main.js`) fica no ar enq
 | `place.js` | A pasta de dados, a porta e o canal do comando | [place.md](./place.md) |
 | `main.js` | Servidor: página, API e tela compartilhada | [main.md](./main.md) |
 | `queue.js` | Fila: um sistema aberto por vez, quem espera, prazo sem uso e estado do login | [queue.md](./queue.md) |
+| `exits.js` | Saídas para a internet, como a de uma VPN: pergunta a uma delas se serve | [exits.md](./exits.md) |
 | `driver.js` | Processo de uma abertura: Chromium, quadros, teclado e mouse | [driver.md](./driver.md) |
 | `operate.js` | Dentro do processo da abertura: leitura da página com referências, ações por referência e arquivos | [operate.md](./operate.md) |
 | `native.js` | Dentro do processo da abertura: o que o navegador mostraria fora da página, como listas, impressão e links de aplicativo | [native.md](./native.md) |
@@ -41,7 +43,7 @@ A One Door roda em dois tipos de processo. O servidor (`main.js`) fica no ar enq
 | `logins.js` | Usuário e senha guardados de cada sistema, e a pausa depois de uma falha | [logins.md](./logins.md) |
 | `leftovers.js` | Apaga do perfil o que o navegador anota e o login não usa | [leftovers.md](./leftovers.md) |
 | `session.js` | Reconhece a tela de fora (pedindo login) e a tela de dentro | [session.md](./session.md) |
-| `store.js` | Banco SQLite: sistemas, tipos, aberturas, anotações, logins, avisos enviados e configurações | [store.md](./store.md) |
+| `store.js` | Banco SQLite: sistemas, tipos, saídas para a internet, aberturas, anotações, logins, avisos enviados e configurações | [store.md](./store.md) |
 | `mail.js` | Avisos por e-mail: quem recebe, por onde saem e o texto de cada um | [mail.md](./mail.md) |
 | `secret.js` | Cifra as senhas com a chave da pasta de dados | [secret.md](./secret.md) |
 
@@ -80,7 +82,7 @@ Os temporários ficam no disco de propósito. O `/tmp` da máquina pode ser mem�
 | `ONEDOOR_FILES_MB` | `500` | Teto dos arquivos de cada abertura, em MiB. Vale para o que o site baixa e, à parte, para o que é enviado a ele |
 | `ONEDOOR_DRIVER` | `server/driver.js` | Outro programa no lugar do processo da abertura. Só os testes usam. Com ela, as variáveis `FAKE_*` seguem para esse programa |
 
-O processo da abertura não herda o ambiente inteiro do servidor, porque a conta pode ter senhas de outros programas em variáveis. Ele recebe só o que o navegador precisa: o caminho dos programas e das pastas do sistema, o idioma, o fuso, o lugar do navegador e o proxy (`http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` e `auto_proxy`). A lista é `NEEDED`, em `main.js`.
+O processo da abertura não herda o ambiente inteiro do servidor, porque a conta pode ter senhas de outros programas em variáveis. Ele recebe só o que o navegador precisa: o caminho dos programas e das pastas do sistema, o idioma, o fuso, o lugar do navegador e o proxy da máquina (`http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` e `auto_proxy`). A lista é `NEEDED`, em `main.js`.
 
 Três valores são fixos no código: 60 s para o navegador iniciar, 150 s para a fila esperar uma tentativa de entrar e a tela de 1366 x 768.
 

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { chromium } = require('playwright-core');
 const { startServer, startMail, until, sleep } = require('./helpers');
-const { startSites, ACCOUNT } = require('./sites');
+const { startSites, startProxy, ACCOUNT } = require('./sites');
 
 let sites;
 let browser;
@@ -655,6 +655,106 @@ test('at a computer: settings with a test message, notes, files of the site and 
     await context.close();
     await server.stop();
     await mail.close();
+  }
+});
+
+test('exits to the internet: register one, choose it for a system, see it fail and take it away', async () => {
+  sites.reset();
+  const server = await boot();
+  const proxy = await startProxy(sites.port);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'pt-BR' });
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  const press = (name) => page.getByRole('button', { name, exact: true }).click();
+  const choice = page.getByRole('combobox', { name: /^Saída para a internet/ });
+  const exit = (name) => page.locator('.note', { hasText: name });
+  try {
+    await page.goto(server.url);
+    await page.getByText('Nenhum sistema cadastrado').waitFor();
+    // Quem não tem saída cadastrada não vê nada a escolher.
+    await press('Adicionar sistema');
+    await field(page, 'Tipos').waitFor();
+    assert.equal(await choice.count(), 0);
+    await press('Cancelar');
+
+    await press('Configurações');
+    await page.getByRole('heading', { name: 'Saídas para a internet' }).waitFor();
+    await press('Adicionar saída');
+    await page.getByText('Dê um nome à saída.').waitFor();
+    await field(page, 'Nome').fill('VPN da Escola');
+    await field(page, 'Endereço do proxy').fill('127.0.0.1');
+    await press('Adicionar saída');
+    await page.getByText(/^Esse endereço não parece o de um proxy/).waitFor();
+    // Enter adiciona a saída, sem fechar a janela, e a One Door já pergunta se ela responde.
+    await field(page, 'Endereço do proxy').fill(proxy.url);
+    await field(page, 'Endereço do proxy').press('Enter');
+    await page.getByText('VPN da Escola respondeu. Agora, no Configurar de cada sistema, escolha quais saem por ela.').waitFor();
+    await exit('VPN da Escola').getByText('Nenhum sistema sai por ela').waitFor();
+    assert.deepEqual([await field(page, 'Nome').inputValue(), await field(page, 'Endereço do proxy').inputValue()], ['', '']);
+    // O Salvar da janela não perde o que foi digitado e ainda não foi adicionado.
+    await field(page, 'Nome').fill('Reserva');
+    await field(page, 'Endereço do proxy').fill('socks5://127.0.0.1:9');
+    await press('Salvar');
+    await page.getByText('Configurações salvas.').waitFor();
+    assert.deepEqual((await server.state()).exits.map((e) => [e.name, e.url]), [['Reserva', 'socks5://127.0.0.1:9'], ['VPN da Escola', proxy.url]]);
+
+    await press('Adicionar sistema');
+    await field(page, 'Nome').fill('Secretaria');
+    await field(page, 'Endereço').fill('http://escola.test/igual/');
+    assert.deepEqual(await choice.locator('option').allTextContents(), ['A da máquina da One Door', 'Reserva', 'VPN da Escola']);
+    await choice.selectOption('VPN da Escola');
+    await press('Adicionar');
+    await row(page, 'Secretaria').getByText('Sai por VPN da Escola').waitFor();
+    await row(page, 'Secretaria').getByRole('button', { name: 'Abrir' }).click();
+    await shown(page);
+    assert.ok(proxy.seen.includes('http://escola.test/igual/'), JSON.stringify(proxy.seen));
+    await press('Fechar');
+    await page.locator('#screen').waitFor({ state: 'hidden' });
+
+    // O nome novo aparece em todo lugar. A saída em uso não sai, e a página diz quem a usa.
+    await press('Configurações');
+    await exit('VPN da Escola').getByRole('button', { name: 'Alterar' }).click();
+    await field(page, 'Nome').fill('VPN nova');
+    await press('Salvar saída');
+    await page.getByText('VPN nova respondeu e chegou ao endereço de Secretaria.').waitFor();
+    await exit('VPN nova').getByText('Usada por Secretaria').waitFor();
+    const drop = async (name) => {
+      await exit(name).getByRole('button', { name: 'Excluir' }).click();
+      await exit(name).getByRole('button', { name: 'Confirmar' }).click();
+    };
+    await drop('VPN nova');
+    await page.getByText('Ainda sai por ela: Secretaria. Troque a saída em Configurar antes de excluir.').waitFor();
+    await proxy.close();
+    await exit('VPN nova').getByRole('button', { name: 'Testar' }).click();
+    await page.getByText(/^VPN nova não respondeu\. Confira se a VPN ou o proxy está ligado/).waitFor();
+    await drop('Reserva');
+    await page.getByText('Reserva foi excluída.').waitFor();
+    await tidy(page);
+    await press('Cancelar');
+
+    // Com a saída fora, o sistema não abre, e a página diz o motivo.
+    await row(page, 'Secretaria').getByText('Sai por VPN nova').waitFor();
+    await row(page, 'Secretaria').getByRole('button', { name: 'Abrir' }).click();
+    await page.getByText('Secretaria não abriu: a saída VPN nova não respondeu. Tente de novo em instantes ou escolha outra em Configurar.').waitFor();
+    await press('Histórico');
+    await page.getByRole('cell', { name: 'A saída para a internet não serviu' }).waitFor();
+    await press('Fechar');
+    await row(page, 'Secretaria').getByRole('button', { name: 'Configurar' }).click();
+    assert.equal(await choice.inputValue(), 'VPN nova');
+    await choice.selectOption({ label: 'A da máquina da One Door' });
+    await press('Salvar');
+    await page.getByText('Cadastro salvo.').waitFor();
+    await until(async () => !(await row(page, 'Secretaria').getByText(/^Sai por/).count()), 5000, 'the mark to leave');
+    await press('Configurações');
+    await drop('VPN nova');
+    await page.getByText('VPN nova foi excluída.').waitFor();
+    assert.deepEqual([(await server.state()).exits, errors], [[], []]);
+  } catch (error) {
+    throw await showing(error, page);
+  } finally {
+    await context.close();
+    await server.stop();
+    await proxy.close();
   }
 });
 

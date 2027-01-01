@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const session = require('./session');
 const { createOperator } = require('./operate');
 const { createNative, prepare, ENV, ARGS, FEATURES } = require('./native');
-const { openClipboard, PATIENCE } = require('./clipboard');
+const { openClipboard, HOST, PATIENCE } = require('./clipboard');
 const { createSignin, WATCHER } = require('./signin');
 const { DESCRIBE } = require('./drawn');
 const { createRefused } = require('./refused');
@@ -133,6 +133,15 @@ function describeBrowser(version, brands) {
   };
 }
 
+// O que faz o navegador sair só pela saída escolhida. Sem "<-loopback>", ele iria direto ao que é desta máquina, e a única
+// exceção é o endereço da aba escondida, que não sai daqui. O som, a imagem e os dados de uma chamada (WebRTC) iriam por fora do
+// proxy, com o endereço verdadeiro: a opção proíbe. O Chromium ignora em silêncio uma opção que não conhece, e o nome desta já
+// mudou uma vez: um teste confere que ela vale.
+const through = (exit) => ({
+  how: exit ? { proxy: { server: exit, bypass: `<-loopback>,${HOST}` } } : {},
+  args: exit ? ['--webrtc-ip-handling-policy=disable_non_proxied_udp'] : [],
+});
+
 // O fuso desta máquina, ou o que estiver em TZ. Um nome que o navegador não conhece o impediria de abrir.
 function zone() {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
@@ -151,8 +160,10 @@ async function open() {
     fs.rmSync(path.join(job.profile, lock), { force: true });
   }
   prepare(job.profile);
+  const way = through(job.exit);
   context = await chromium.launchPersistentContext(job.profile, {
     ...HOW,
+    ...way.how,
     acceptDownloads: true,
     // O que o site baixa fica na pasta da abertura, que some quando ela termina.
     downloadsPath: path.join(job.tmp, 'downloads'),
@@ -165,6 +176,7 @@ async function open() {
     ignoreDefaultArgs: ['--enable-automation', '--hide-scrollbars'],
     args: [
       ...ARGS,
+      ...way.args,
       `--user-agent=${agentOf(browserVersion)}`,
       `--disable-blink-features=${['AutomationControlled', ...FEATURES].join(',')}`,
       `--disk-cache-dir=${job.cache}`,

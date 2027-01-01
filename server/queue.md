@@ -24,6 +24,7 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 | `memory` | O processo passou do teto de memória |
 | `crashed` | O processo morreu por outro motivo |
 | `start_failed` | O navegador não iniciou, o processo não entrou no grupo com teto de memória, ou a reabertura do teste falhou. O log traz o código e o motivo |
+| `exit_down` | A [saída para a internet](./exits.md) escolhida para o sistema não serviu, e o navegador não foi ligado |
 | `cancelled` | Saiu da fila antes da vez, por conta própria ou por sumiço |
 | `restart` | O serviço parou com o sistema aberto |
 | `not_found` | O cadastro não existia mais quando a vez chegou. É raro: a API recusa excluir um sistema aberto ou na fila |
@@ -34,6 +35,7 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 | Campo | Significado |
 | --- | --- |
 | `id`, `system`, `name`, `actor` | A abertura, o sistema, o nome dele e quem pediu: `person` ou `ai` |
+| `exit` | O nome da saída para a internet por onde ela vai, ou `null` se é pelo caminho da máquina |
 | `rev` | Contador que sobe quando muda o estado, o veredito ou o aviso. Serve a quem consulta com espera |
 | `state` | Um dos estados acima |
 | `since` | Quando o navegador começou, em milissegundos |
@@ -49,6 +51,7 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 | `closesIn` | Segundos até fechar por falta de uso. Só aparece depois do aviso |
 | `position` | Lugar na fila, só em `queued` |
 | `result` | Só depois de terminar |
+| `reason`, `status` | Só depois de um `exit_down`: por que a saída não serviu |
 
 ## Pedir a abertura (`ask`)
 
@@ -60,12 +63,13 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 
 ## Do pedido à primeira leitura (`begin`)
 
-1. O processo da abertura é iniciado com o perfil do sistema. O banco registra o início.
-2. A fila pede `settle`: o processo espera a página parar de mudar e devolve a leitura da tela. Essa primeira leitura fica guardada em `before`.
-3. A leitura é comparada com as telas guardadas (`read`). Se o veredito é `unsure` e o sistema tem uma tela de login guardada, a tela é lida mais uma vez depois que o site termina os pedidos de rede (`steady`). Alguns sites mostram uma página de passagem quando percebem que a sessão acabou, e só depois a de login.
-4. Se a leitura já é a de dentro, a fila pergunta ao processo se alguém entrou enquanto o site carregava: esse login também vale para guardar a senha.
-5. Se o veredito é `outside` e há usuário e senha guardados, a One Door entra (`enter`), como descrito em **Entrar sozinha**.
-6. Na abertura de uma IA, se o veredito continua `outside`, o destino é decidido antes de a IA receber a resposta, como descrito mais abaixo, em **Login caído encontrado por uma IA**. Até lá, o veredito sai como `null`. Assim ela não começa a usar uma tela que vai fechar.
+1. A saída para a internet do sistema é lida do banco e vale até o fim da abertura. Se há uma, a fila [pergunta a ela](./exits.md) se chega ao site. Se não chega, a abertura termina com `exit_down`.
+2. O processo da abertura é iniciado com o perfil do sistema. O banco registra o início.
+3. A fila pede `settle`: o processo espera a página parar de mudar e devolve a leitura da tela. Essa primeira leitura fica guardada em `before`.
+4. A leitura é comparada com as telas guardadas (`read`). Se o veredito é `unsure` e o sistema tem uma tela de login guardada, a tela é lida mais uma vez depois que o site termina os pedidos de rede (`steady`). Alguns sites mostram uma página de passagem quando percebem que a sessão acabou, e só depois a de login.
+5. Se a leitura já é a de dentro, a fila pergunta ao processo se alguém entrou enquanto o site carregava: esse login também vale para guardar a senha.
+6. Se o veredito é `outside` e há usuário e senha guardados, a One Door entra (`enter`), como descrito em **Entrar sozinha**.
+7. Na abertura de uma IA, se o veredito continua `outside`, o destino é decidido antes de a IA receber a resposta, como descrito mais abaixo, em **Login caído encontrado por uma IA**. Até lá, o veredito sai como `null`. Assim ela não começa a usar uma tela que vai fechar.
 
 ## O que a leitura decide (`read`)
 
@@ -151,7 +155,7 @@ O que houve com o aviso fica em `mail`, na situação da abertura:
 
 Só `sent` fica registrado. Depois de `off`, `not_configured` ou `failed`, a próxima abertura de IA que encontrar o login caído tenta de novo, com as **Configurações** daquele momento.
 
-Uma abertura que já terminou ainda responde com `mail` e `signin` por algum tempo: a fila guarda o resultado das 50 últimas. É por aí que o [comando](../onedoor.md) conta à IA, junto com `login_required`, se o aviso saiu.
+Uma abertura que já terminou ainda responde com `mail` e `signin` por algum tempo: a fila guarda o resultado das 50 últimas. É por aí que o [comando](../onedoor.md) conta à IA, junto com `login_required`, se o aviso saiu. O motivo de um `exit_down` vem do mesmo lugar.
 
 ## Já entrei (`signedIn`) e a resposta (`confirm`)
 
@@ -246,11 +250,13 @@ A lista de downloads vem dos eventos `download` do processo, que traz o caminho 
 | `cursor` | O cursor a mostrar mudou |
 | `copied` | O navegador copiou um texto |
 | `notice` | Aviso passageiro: `load_failed`, `file_asked`, `download_started`, `page_crashed`, `print_started`, `app_link`, `field_invalid`, `site_said` e `site_refused`, vindos do processo, e `download_done`, `download_failed` e `download_too_large`, quando um download termina |
-| `ended` | Uma abertura terminou, também quando só saiu da fila. `files` diz quantos arquivos foram apagados com ela, entre baixados e enviados. É 0 se a pasta não pôde ser apagada: a página não promete o que não aconteceu |
+| `ended` | Uma abertura terminou, também quando só saiu da fila. `files` diz quantos arquivos foram apagados com ela, entre baixados e enviados. É 0 se a pasta não pôde ser apagada: a página não promete o que não aconteceu. Depois de um `exit_down`, traz também `exit`, `reason` e `status` |
 
 ## Regras que não são óbvias
 
 - **Quem classifica um processo que morreu é o aviso de saída dele.** Um comando pendente falha com `driver_gone`, e esse erro nunca vira `start_failed`. O fim do processo diz se foi memória (`memory`) ou outra coisa (`crashed`).
+- **A saída é a do começo da abertura.** Trocá-la em **Configurar** com o sistema aberto só muda a próxima. O teste do **Já entrei** reabre o navegador pela mesma: o site veria dois endereços no mesmo login, e o teste não diria nada sobre ele.
+- **A saída é conferida a cada navegador ligado,** também no teste do **Já entrei**. Depois disso, se ela cair, as páginas do site param de carregar, e nenhuma vai por outro caminho.
 - **A tela é da tentativa enquanto ela dura.** Em `signing`, teclado, mouse e comandos são recusados. Um clique no meio mudaria o que está sendo digitado.
 - **Só um login ensina os passos** (`fresh`). Uma senha digitada em uma abertura que já começou dentro é outra coisa, como trocar a própria senha.
 - **Quem diz que o site pede login toda vez já pode guardar a senha.** O que se viu do login vale na hora, e ninguém precisa entrar à mão de novo.

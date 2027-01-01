@@ -62,7 +62,7 @@ O formulário (`loginForm`) lê `/api/systems/<id>/login` e mostra os campos com
 
 ### Configurações
 
-**Configurações** lê `/api/settings` e mostra quem recebe os avisos, o endereço desta página e o servidor de envio. O endereço já vem preenchido com o da própria página, se nunca foi salvo.
+**Configurações** lê `/api/settings` e mostra quem recebe os avisos, o endereço desta página e o servidor de envio. As saídas para a internet têm a própria seção, logo abaixo. O endereço já vem preenchido com o da própria página, se nunca foi salvo.
 
 - A senha nunca vem do servidor. O campo aparece vazio, com o texto "Guardada. Deixe em branco para manter." quando há uma. Ela só viaja quando a pessoa digita outra.
 - Quem troca o servidor ou o usuário digita a senha de novo. Sem ela, o servidor recusa com `password_required`, a janela mostra o motivo e nada muda.
@@ -71,6 +71,20 @@ O formulário (`loginForm`) lê `/api/systems/<id>/login` e mostra os campos com
 - **Seus dados** mostra a pasta de dados, que vem de `/api/version`. É só leitura.
 - **Enviar teste** salva antes de enviar, para o teste valer para o que está na tela. O resultado aparece na própria janela: para quem foi, ou por que não saiu.
 - O motivo de um envio que falha vem em `reason`, e a tabela `MAIL` o traduz. A resposta do servidor de envio só aparece quando o motivo sozinho não basta (`other` e `envelope`).
+
+### Saídas para a internet
+
+| Onde | O que mostra |
+| --- | --- |
+| **Configurações** (`exitsZone`) | As saídas cadastradas, com quem usa cada uma e os botões **Testar**, **Alterar** e **Excluir**, e os dois campos para mais uma |
+| Cadastro de um sistema (`systemForm`) | A lista **Saída para a internet**, só quando existe alguma. Sem isso, seria uma pergunta com uma resposta só |
+| Lista | A marca **Sai por**, com o nome da saída |
+
+- Os botões das saídas valem na hora, como os das anotações, e o resultado aparece junto deles. **Adicionar saída** e **Salvar saída** já perguntam se ela responde: um endereço errado fica salvo, com o motivo à vista.
+- O **Salvar** da janela guarda também uma saída digitada e ainda não adicionada (`keep`). Sem isso, ela se perderia em silêncio.
+- Uma saída em uso não é excluída. O servidor diz quem a usa, e a página repete os nomes.
+- Quando a saída não serve, o texto sai da tabela `EXIT`, com o nome dela. Se o sistema não abriu por isso, o motivo está no aviso do fim (`ENDED`).
+- Com uma saída escolhida, dois avisos falam dela: o de um código `ERR_PROXY_…`, `ERR_TUNNEL_…` ou `ERR_SOCKS_…` ao carregar e o do site que recusou um pedido.
 
 ### Arquivos
 
@@ -120,7 +134,7 @@ A faixa fica acima da imagem e só aparece com o sistema em `open`. Também aqui
 | `learned` na situação, sem **Agora não** nesta abertura | A oferta de guardar o usuário e a senha |
 | Outro aviso da tabela `NOTES` | O texto do aviso |
 
-Os avisos e os textos estão nas tabelas `NOTES`, `SIGNIN`, `PAUSED`, `CANNOT`, `NOTICES`, `ENDED`, `RESULTS` e `ERRORS`, no começo do arquivo. Os códigos vêm da [fila](../server/queue.md).
+Os avisos e os textos estão nas tabelas `NOTES`, `SIGNIN`, `PAUSED`, `CANNOT`, `NOTICES`, `ENDED`, `RESULTS`, `EXIT` e `ERRORS`, no começo do arquivo. Os códigos vêm da [fila](../server/queue.md).
 
 O botão **Já entrei** aparece junto com a primeira leitura da tela. Fica escondido enquanto não há veredito, quando a One Door já sabe que a pessoa está dentro e durante a pergunta do teste.
 
@@ -194,7 +208,7 @@ No computador, o foco volta para o campo depois de qualquer clique nos botões d
 
 ## Regras que não são óbvias
 
-- **Ações que apagam pedem um segundo clique.** **Esquecer login**, **Excluir sistema**, **Apagar a senha** e os botões de excluir arquivos trocam o texto para "Confirmar" e voltam ao normal em 5 s. Os dois primeiros ficam desligados com o sistema aberto ou na fila.
+- **Ações que apagam pedem um segundo clique.** **Esquecer login**, **Excluir sistema**, **Apagar a senha** e os botões de excluir arquivos e saídas trocam o texto para "Confirmar" e voltam ao normal em 5 s. Os dois primeiros ficam desligados com o sistema aberto ou na fila.
 - **O formulário da senha não vem preenchido pelo aparelho.** O campo da senha diz que ela é nova (`autocomplete="new-password"`), e os outros pedem para não ser preenchidos. Sem isso, o navegador daqui poderia pôr ali a senha desta página.
 - **O véu e a faixa só são refeitos quando mudam.** Cada um tem uma chave (`veilKey`, `stripKey`). Refazer a cada situação recriaria o campo de resposta a um aviso do site, apagando o que a pessoa já digitou, e tiraria o foco dos botões.
 - **Só o quadro mais novo é desenhado.** Se chega um quadro enquanto outro é desenhado, ele espera, e um mais novo toma o lugar dele.

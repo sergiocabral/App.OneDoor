@@ -30,7 +30,9 @@ A página existe só em português. Nomes de variáveis e comentários seguem a 
 | Fechar | Encerra o sistema para todos. O login continua guardado |
 | Configurar | Altera o cadastro de um sistema, guarda as anotações dele, cuida do usuário e da senha guardados, esquece o login ou exclui o sistema |
 | Anotações | O que vale lembrar sobre um sistema. Pessoas e IAs leem e escrevem as mesmas. As IAs recebem as anotações cada vez que abrem o sistema |
-| Configurações | Da One Door inteira: quem recebe os avisos por e-mail, o endereço desta página e o servidor de envio |
+| Configurações | Da One Door inteira: quem recebe os avisos por e-mail, o endereço desta página, o servidor de envio e as saídas para a internet |
+| Saída para a internet | Por onde um sistema chega ao site. O normal é o caminho da máquina da One Door. As outras são proxies que alguém cadastrou, como o de uma VPN |
+| Testar | Pergunta a uma saída se ela responde e, se algum sistema a usa, se chega ao site dele |
 | Enviar teste | Salva as **Configurações** e manda uma mensagem de teste a quem recebe os avisos |
 | Arquivos | O que o site baixou nesta abertura, para baixar daqui, e o envio de um arquivo que o site pediu |
 | Enviar ao site, Não enviar | As duas respostas quando o site pede um arquivo |
@@ -61,6 +63,8 @@ A página existe só em português. Nomes de variáveis e comentários seguem a 
 | Entra sozinha | O sistema tem essa marca e uma senha guardada: a One Door entra a cada abertura |
 | Aberto agora | É o sistema aberto neste momento |
 
+Embaixo do nome ficam os tipos e as outras marcas do sistema, como **Sai por VPN**, com o nome da saída escolhida.
+
 ## Estilo
 
 - `[hidden]` vale sempre (`display: none !important`). Sem isso, um elemento com `display: flex` continuaria aparecendo mesmo marcado como escondido.
@@ -72,5 +76,5 @@ A página existe só em português. Nomes de variáveis e comentários seguem a 
 - As cores saem de duas variáveis, `--brand` e `--tint`, e o ícone repete a primeira em um tom mais escuro.
 - Os três botões do cabeçalho mostram o nome no computador. Abaixo de 720 pontos o nome some e aparece o desenho, com o nome em `aria-label` e em `title`.
 - Uma janela tem um botão principal só, o de cor cheia. Em **Arquivos**, é **Enviar ao site** quando o site pede um arquivo e **Fechar** quando não pede.
-- O campo de anotação e os das **Configurações** usam letra de 16 pontos, pelo mesmo motivo do campo `#typing`.
+- Os campos das janelas, incluindo a lista de saídas, usam letra de 16 pontos, pelo mesmo motivo do campo `#typing`.
 - Quem pede menos movimento no sistema operacional não vê animações.

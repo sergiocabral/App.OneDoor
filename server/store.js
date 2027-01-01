@@ -1,11 +1,12 @@
 'use strict';
-// Banco da One Door: sistemas, tipos, aberturas e configurações.
+// Banco da One Door: sistemas, tipos, saídas para a internet, aberturas e configurações.
 const { DatabaseSync } = require('node:sqlite');
 
 const STATES = ['new', 'connected', 'login'];
 const SCHEMA = 2;
 const NOTE_LENGTH = 1000;
 const NOTE_COUNT = 40;
+const EXIT_LENGTH = 30;
 
 class Refusal extends Error {
   constructor(code, extra) {
@@ -64,6 +65,19 @@ function tidy(input) {
   if (!name) throw new Refusal('name_required');
   if (name.length > 60) throw new Refusal('name_too_long');
   return { name, key: plain(name), url: tidyUrl(input.url), types: tidyTypes(input.types) };
+}
+
+// O endereço de um proxy: o protocolo, a máquina e a porta. Sem protocolo, vale http. Usuário e senha não entram: o navegador
+// não os aceita aqui, e eles apareceriam para quem abre a página.
+function tidyExit(raw) {
+  const text = String(raw ?? '').trim();
+  if (text.includes('@')) throw new Refusal('exit_url_login');
+  const [, scheme = 'http', host, port] =
+    text.match(/^(?:(http|socks5):\/\/)?(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?):(\d{1,5})\/?$/i) || [];
+  if (!host || host.length > 253 || Number(port) < 1 || Number(port) > 65535) throw new Refusal('exit_url_invalid');
+  const address = `${scheme}://${host}:${Number(port)}`.toLowerCase();
+  if (!URL.canParse(address)) throw new Refusal('exit_url_invalid');
+  return address;
 }
 
 function openStore(file) {
@@ -148,10 +162,21 @@ function openStore(file) {
       paused TEXT,
       paused_at INTEGER
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS exits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      key TEXT NOT NULL UNIQUE,
+      url TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS system_exits (
+      system_id INTEGER PRIMARY KEY REFERENCES systems(id) ON DELETE CASCADE,
+      exit_id INTEGER NOT NULL REFERENCES exits(id)
+    ) WITHOUT ROWID;
   `);
 
   const typesOf = db.prepare('SELECT type FROM types WHERE system_id = ? ORDER BY type');
   const notesOf = db.prepare('SELECT COUNT(*) AS n FROM notes WHERE system_id = ?');
+  const exitOf = db.prepare('SELECT e.* FROM system_exits s JOIN exits e ON e.id = s.exit_id WHERE s.system_id = ?');
   const row = (r) =>
     r && {
       id: r.id,
@@ -165,12 +190,37 @@ function openStore(file) {
       openedAt: r.opened_at,
       checkedAt: r.checked_at,
       types: typesOf.all(r.id).map((t) => t.type),
+      exit: exitOf.get(r.id)?.name ?? null,
       notes: notesOf.get(r.id).n,
     };
   const setTypes = (id, types) => {
     db.prepare('DELETE FROM types WHERE system_id = ?').run(id);
     const add = db.prepare('INSERT INTO types (system_id, type) VALUES (?, ?)');
     for (const type of types) add.run(id, type);
+  };
+  // A saída vem pelo nome. Sem nome, o sistema sai pelo caminho desta máquina.
+  const exitId = (name) => {
+    if (!plain(name)) return null;
+    const found = db.prepare('SELECT id FROM exits WHERE key = ?').get(plain(name));
+    if (!found) throw new Refusal('exit_unknown');
+    return found.id;
+  };
+  const setExit = (id, exit) => {
+    db.prepare('DELETE FROM system_exits WHERE system_id = ?').run(id);
+    if (exit) db.prepare('INSERT INTO system_exits (system_id, exit_id) VALUES (?, ?)').run(id, exit);
+  };
+  const systemsOf = db.prepare('SELECT s.name FROM system_exits x JOIN systems s ON s.id = x.system_id WHERE x.exit_id = ? ORDER BY s.key');
+  const exitRow = (r) => r && { id: r.id, name: r.name, url: r.url, systems: systemsOf.all(r.id).map((s) => s.name) };
+  const exitInput = (input, except) => {
+    const name = String(input.name ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!name) throw new Refusal('exit_name_required');
+    if (name.length > EXIT_LENGTH) throw new Refusal('exit_name_too_long');
+    const url = tidyExit(input.url);
+    const other = db.prepare('SELECT id FROM exits WHERE key = ?').get(plain(name));
+    if (other && other.id !== except) throw new Refusal('exit_name_taken');
+    return { name, key: plain(name), url };
   };
   const inTransaction = (work) => {
     db.exec('BEGIN IMMEDIATE');
@@ -213,10 +263,12 @@ function openStore(file) {
       const clean = tidy(input);
       return inTransaction(() => {
         taken(clean.key);
+        const exit = exitId(input.exit);
         const { lastInsertRowid } = db
           .prepare('INSERT INTO systems (name, key, url, created_at) VALUES (?, ?, ?, ?)')
           .run(clean.name, clean.key, clean.url, Date.now());
         setTypes(Number(lastInsertRowid), clean.types);
+        setExit(Number(lastInsertRowid), exit);
         return store.system(Number(lastInsertRowid));
       });
     },
@@ -226,13 +278,55 @@ function openStore(file) {
       const clean = tidy({ ...current, ...input });
       return inTransaction(() => {
         taken(clean.key, current.id);
+        const exit = input.exit === undefined ? undefined : exitId(input.exit);
         db.prepare('UPDATE systems SET name = ?, key = ?, url = ? WHERE id = ?').run(clean.name, clean.key, clean.url, current.id);
         setTypes(current.id, clean.types);
+        if (exit !== undefined) setExit(current.id, exit);
         return store.system(current.id);
       });
     },
     remove(id) {
       return db.prepare('DELETE FROM systems WHERE id = ?').run(Number(id) || 0).changes > 0;
+    },
+    // Saídas para a internet que um sistema pode usar no lugar da desta máquina, com os sistemas que usam cada uma. Todas,
+    // ou as que têm um trecho no nome.
+    exits(name) {
+      const piece = plain(name);
+      return db
+        .prepare('SELECT * FROM exits ORDER BY key')
+        .all()
+        .filter((r) => r.key.includes(piece))
+        .map(exitRow);
+    },
+    exit(id) {
+      return exitRow(db.prepare('SELECT * FROM exits WHERE id = ?').get(Number(id) || 0)) || null;
+    },
+    // Por onde um sistema sai, ou null se for pelo caminho desta máquina.
+    exitOf(system) {
+      return exitRow(exitOf.get(Number(system) || 0)) || null;
+    },
+    addExit(input) {
+      return inTransaction(() => {
+        const { name, key, url } = exitInput(input);
+        const { lastInsertRowid } = db.prepare('INSERT INTO exits (name, key, url) VALUES (?, ?, ?)').run(name, key, url);
+        return store.exit(Number(lastInsertRowid));
+      });
+    },
+    updateExit(id, input) {
+      const current = store.exit(id);
+      if (!current) throw new Refusal('not_found');
+      return inTransaction(() => {
+        const { name, key, url } = exitInput({ ...current, ...input }, current.id);
+        db.prepare('UPDATE exits SET name = ?, key = ?, url = ? WHERE id = ?').run(name, key, url, current.id);
+        return store.exit(current.id);
+      });
+    },
+    // Excluir uma saída em uso mandaria os sistemas dela por outro caminho sem ninguém pedir.
+    removeExit(id) {
+      const current = store.exit(id);
+      if (!current) throw new Refusal('not_found');
+      if (current.systems.length) throw new Refusal('exit_in_use', { systems: current.systems });
+      db.prepare('DELETE FROM exits WHERE id = ?').run(current.id);
     },
     setState(id, state) {
       if (!STATES.includes(state)) throw new Error('unknown state');
@@ -385,4 +479,4 @@ function history(r) {
   };
 }
 
-module.exports = { openStore, Refusal, plain, tidyTypes, tidyUrl };
+module.exports = { openStore, Refusal, plain, tidyTypes, tidyUrl, tidyExit };

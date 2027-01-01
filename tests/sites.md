@@ -109,9 +109,11 @@ A página Eco relata ao servidor o que acontece nela, um relato por vez: o valor
 
 `BOLETIM` e `BOLETO`, exportados pelo arquivo, são o boletim que o site entrega e o PDF do site das janelas. O teste compara com eles o arquivo que saiu pela One Door.
 
-## O proxy de mentira
+## Os proxies de mentira
 
-`startProxy(porta)` faz o papel do proxy de uma empresa. Leva qualquer endereço aos sites de mentira e guarda em `seen` cada um que foi pedido. O teste o informa pela variável `http_proxy`, abre um endereço que não existe em lugar nenhum e confere que a página veio por ali. Uma conexão cifrada (`CONNECT`) só é anotada: não tem destino.
+`startProxy(porta)` faz o papel do proxy de uma empresa. Leva qualquer endereço aos sites de mentira e guarda em `seen` cada um que foi pedido. O teste o informa pela variável `http_proxy`, abre um endereço que não existe em lugar nenhum e confere que a página veio por ali. Uma conexão cifrada (`CONNECT`) só é anotada: não tem destino. Com `OPTIONS *`, ele responde sem anotar: é como a One Door pergunta se uma saída para a internet está no ar.
+
+`startSocks(porta)` faz o mesmo em SOCKS5, como o `ssh -D`: aceita quem chega sem usuário, leva qualquer endereço aos sites de mentira e guarda em `seen` o nome e a porta pedidos.
 
 ## Regras que não são óbvias
 

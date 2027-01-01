@@ -44,6 +44,8 @@ Um cadastro novo ainda não tem login. Peça à pessoa:
 
 Um site público, sem login, não precisa disso: abra e use.
 
+**Por onde o sistema vai à internet.** Em `onedoor list`, `exit` traz `null` quando é pelo caminho da máquina, ou o nome de uma saída cadastrada, como a de uma VPN. `onedoor exits` mostra as que existem. Se a pessoa pedir que um sistema saia por uma delas, use `onedoor edit "Loja" --exit NOME`: vale a partir da próxima abertura, e o site pode pedir login de novo. Nunca troque a saída por conta própria, nem para contornar um site que recusou ou uma saída que caiu.
+
 ## Trabalhar
 
 1. **Abrir.** `onedoor open "Loja" --wait`. Só um sistema fica aberto por vez, e `--wait` espera a vez. A resposta traz `opening`, o número que os outros comandos usam, `verdict` e as anotações do sistema. Leia as anotações antes de agir.
@@ -104,7 +106,8 @@ O comando sai com 0 quando responde, 1 quando recusa ou falha, 2 por uso inváli
 | `ref_not_found` | A página mudou. Leia de novo e use as referências novas |
 | `dialog_open` | O site mostrou um aviso. Responda com `onedoor dialog N accept` ou `dismiss` |
 | `opening_closed` | A abertura terminou, e `result` diz como. Abra de novo se a tarefa continuar |
-| `not_opened` | O sistema não chegou a abrir. `result` diz por quê |
+| `not_opened` | O sistema não chegou a abrir. `result` diz por quê. Com `exit_down`, a saída para a internet dele não serviu: tente de novo em um minuto e, se continuar, diga à pessoa qual saída falhou |
+| `load_failed` | A página não carregou, e `detail` traz o código. Se o sistema tem uma saída e o código começa com `ERR_PROXY`, `ERR_TUNNEL` ou `ERR_SOCKS`, foi ela que caiu, e não o site |
 | `refused`, em `happened` | Não é recusa do comando: o site negou um pedido da tela, que costuma ficar parada. Se o trabalho travar, conte à pessoa o endereço e o código |
 
 O [manual do comando](../../onedoor.md) traz o resto.

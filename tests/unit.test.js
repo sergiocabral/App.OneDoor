@@ -3,11 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
-const { openStore, Refusal } = require('../server/store');
+const { openStore, Refusal, tidyExit } = require('../server/store');
+const { reach } = require('../server/exits');
 const { openClipboard } = require('../server/clipboard');
 const session = require('../server/session');
 const { createSecrets } = require('../server/secret');
@@ -995,6 +997,177 @@ test('refused tells once a minute, per address, that the site turned a request a
   time = 61000;
   answer(451, undefined, { type: 'document' });
   assert.deepEqual(told.at(-1), { host: 'api.exemplo.com.br', status: 451 });
+});
+
+test('store keeps the exits to the internet and which system goes through each one', () => {
+  const dir = temp();
+  const store = openStore(path.join(dir, 'a.db'));
+  const escola = store.add({ name: 'Escola', url: 'escola.test' });
+  assert.deepEqual([escola.exit, store.exits(), store.exitOf(escola.id)], [null, [], null]);
+
+  const vpn = store.addExit({ name: '  VPN   da Escola ', url: '127.0.0.1:8888' });
+  assert.deepEqual(vpn, { id: vpn.id, name: 'VPN da Escola', url: 'http://127.0.0.1:8888', systems: [] });
+  assert.throws(() => store.addExit({ name: 'vpn da ESCÓLA', url: '127.0.0.1:8889' }), refused('exit_name_taken'));
+  assert.throws(() => store.addExit({ name: ' ', url: '127.0.0.1:8889' }), refused('exit_name_required'));
+  assert.throws(() => store.addExit({ name: 'x'.repeat(31), url: '127.0.0.1:8889' }), refused('exit_name_too_long'));
+  const other = store.addExit({ name: 'x'.repeat(30), url: 'socks5://127.0.0.1:1080' });
+  assert.deepEqual(store.exits().map((exit) => exit.id), [vpn.id, other.id]);
+  assert.deepEqual(store.exits('ESCOLA').map((exit) => exit.id), [vpn.id]);
+
+  // O sistema escolhe pelo nome, e uma mudança que não fala da saída não mexe nela.
+  const banco = store.add({ name: 'Banco', url: 'banco.test', exit: 'vpn da escola' });
+  assert.equal(banco.exit, 'VPN da Escola');
+  assert.deepEqual(store.exitOf(banco.id), { ...vpn, systems: ['Banco'] });
+  assert.equal(store.update(banco.id, { url: 'https://novo.banco.test' }).exit, 'VPN da Escola');
+  assert.throws(() => store.add({ name: 'Loja', url: 'loja.test', exit: 'outra' }), refused('exit_unknown'));
+  assert.throws(() => store.update(escola.id, { name: 'Escola Sul', exit: 'outra' }), refused('exit_unknown'));
+  assert.deepEqual(store.systems().map((system) => system.name), ['Banco', 'Escola'], 'nothing is half done');
+
+  // Em uso ela não sai: os sistemas dela iriam por outro caminho sem ninguém pedir.
+  store.update(escola.id, { exit: 'VPN da Escola' });
+  assert.throws(() => store.removeExit(vpn.id), (error) => refused('exit_in_use')(error) && assert.deepEqual(error.extra, { systems: ['Banco', 'Escola'] }) === undefined);
+  const moved = store.updateExit(vpn.id, { name: 'VPN nova' });
+  assert.deepEqual([moved.url, moved.systems, store.system(banco.id).exit], ['http://127.0.0.1:8888', ['Banco', 'Escola'], 'VPN nova']);
+  assert.throws(() => store.updateExit(vpn.id, { name: 'x'.repeat(30) }), refused('exit_name_taken'));
+  assert.throws(() => store.updateExit(vpn.id, { url: 'nada' }), refused('exit_url_invalid'));
+  assert.throws(() => store.updateExit(99, { name: 'x' }), refused('not_found'));
+  store.remove(banco.id);
+  for (const none of ['', null]) {
+    store.update(escola.id, { exit: 'VPN nova' });
+    assert.equal(store.update(escola.id, { exit: none }).exit, null);
+  }
+  store.removeExit(vpn.id);
+  assert.throws(() => store.removeExit(vpn.id), refused('not_found'));
+  assert.deepEqual(store.exits().map((exit) => exit.id), [other.id]);
+  store.close();
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('store takes as an exit only the address of a proxy, without user and password', () => {
+  const good = {
+    '127.0.0.1:8888': 'http://127.0.0.1:8888',
+    ' http://127.0.0.1:8888/ ': 'http://127.0.0.1:8888',
+    'HTTP://Proxy.Escola.test:3128': 'http://proxy.escola.test:3128',
+    'http://127.0.0.1:80': 'http://127.0.0.1:80',
+    'socks5://localhost:1080': 'socks5://localhost:1080',
+    'socks5://[::1]:1080': 'socks5://[::1]:1080',
+    'vpn_casa:8888': 'http://vpn_casa:8888',
+  };
+  for (const [given, kept] of Object.entries(good)) assert.equal(tidyExit(given), kept, given);
+  const bad = ['', 'proxy', '127.0.0.1', 'http://127.0.0.1', 'https://127.0.0.1:8888', 'socks4://127.0.0.1:1080', 'ftp://127.0.0.1:21', 'http://127.0.0.1:0'];
+  // O navegador recebe o endereço na linha de comando, e ali estes diriam outra coisa: mais de um caminho, ou outra opção.
+  const sly = ['http://127.0.0.1:8888,direct://', 'http=127.0.0.1:1;https=127.0.0.1:2', '127.0.0.1:8888 --no-sandbox', '--no-sandbox:80', 'http://127.0.0.1:8888/x', 'http://[::1:80', 'http://[:::]:80'];
+  for (const given of [...bad, ...sly, 'http://127.0.0.1:70000', undefined]) assert.throws(() => tidyExit(given), refused('exit_url_invalid'), String(given));
+  for (const given of ['http://ana:segredo@127.0.0.1:8888', 'ana@127.0.0.1:8888']) assert.throws(() => tidyExit(given), refused('exit_url_login'), given);
+});
+
+test('store opens the database of version 1.2, which knew no exits, and that version still opens this one', () => {
+  const dir = temp();
+  const file = path.join(dir, 'a.db');
+  let store = openStore(file);
+  const before = store.add({ name: 'Escola', url: 'escola.test', types: 'turmas' });
+  store.addNote(before.id, 'uma anotação', 'ai');
+  store.close();
+  // As duas tabelas são tudo o que a 1.3 acrescentou.
+  const db = new DatabaseSync(file);
+  db.exec('DROP TABLE system_exits; DROP TABLE exits;');
+  db.close();
+  store = openStore(file);
+  assert.deepEqual(store.system(before.id), { ...before, notes: 1 });
+  store.addExit({ name: 'VPN', url: '127.0.0.1:8888' });
+  assert.equal(store.update(before.id, { exit: 'VPN' }).exit, 'VPN');
+  store.close();
+  const after = new DatabaseSync(file);
+  assert.equal(after.prepare('PRAGMA user_version').get().user_version, 2, 'an older program refuses only a newer schema');
+  after.close();
+  fs.rmSync(dir, { recursive: true });
+});
+
+// Uma saída de mentira: para cada pedaço que chega, uma resposta. Sem resposta ela se cala, e com null ela desliga.
+async function startWay(...answers) {
+  const heard = [];
+  const sockets = new Set();
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.on('data', (chunk) => {
+      heard.push(chunk);
+      const answer = answers[heard.length - 1];
+      if (answer === null) socket.destroy();
+      else if (answer) socket.write(typeof answer === 'string' ? answer : Buffer.from(answer));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const stop = () => new Promise((resolve) => (sockets.forEach((socket) => socket.destroy()), server.close(resolve)));
+  return { port, heard, stop, line: () => heard[0].toString('latin1').split('\r\n')[0] };
+}
+// O que se descobre ao perguntar a uma saída: nada a dizer, se ela serve, ou por que não serve.
+async function asked(scheme, answers, site, ms = 5000) {
+  const way = await startWay(...answers);
+  const problem = await reach({ name: 'VPN', url: `${scheme}://127.0.0.1:${way.port}` }, site, ms).then(() => null, (error) => (refused('exit_down')(error) ? error.extra : error));
+  await way.stop();
+  if (!problem) return { problem, way };
+  const { exit, ...why } = problem;
+  assert.equal(exit, 'VPN', String(problem));
+  return { problem: why, way };
+}
+
+test('an http exit is asked for the site itself, because an open port proves nothing', async () => {
+  const open = await asked('http', ['HTTP/1.1 200 Connection established\r\n\r\n'], 'https://escola.test/entrar');
+  assert.deepEqual([open.problem, open.way.line()], [null, 'CONNECT escola.test:443 HTTP/1.1']);
+  const other = await asked('http', ['HTTP/1.0 200 OK\r\n\r\n'], 'https://escola.test:8443/');
+  assert.deepEqual([other.problem, other.way.line()], [null, 'CONNECT escola.test:8443 HTTP/1.1']);
+  // Sem um site cifrado a alcançar, basta que ela fale HTTP.
+  for (const site of ['http://escola.test/', undefined]) {
+    const plain = await asked('http', ['HTTP/1.1 400 Bad Request\r\n\r\n'], site);
+    assert.deepEqual([plain.problem, plain.way.line()], [null, 'OPTIONS * HTTP/1.1']);
+  }
+  const https = 'https://escola.test/';
+  assert.deepEqual((await asked('http', ['HTTP/1.1 503 Service Unavailable\r\n\r\n'], https)).problem, { reason: 'site', status: 503 });
+  for (const site of [https, undefined]) {
+    assert.deepEqual((await asked('http', ['HTTP/1.1 407 Proxy Authentication Required\r\n\r\n'], site)).problem, { reason: 'login' });
+    assert.deepEqual((await asked('http', ['SSH-2.0-OpenSSH_9.6\r\n'], site)).problem, { reason: 'protocol' });
+    // A porta atende e ninguém responde, como a de um contêiner cujo programa não subiu.
+    assert.deepEqual((await asked('http', [null], site)).problem, { reason: 'silent' });
+    assert.deepEqual((await asked('http', [], site, 300)).problem, { reason: 'silent' });
+  }
+});
+
+test('a socks5 exit is asked by the name of the site, and never for a user', async () => {
+  const fine = [5, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+  const open = await asked('socks5', [[5, 0], fine], 'https://escola.test/entrar');
+  assert.equal(open.problem, null);
+  assert.deepEqual(open.way.heard.map((chunk) => chunk.toString('hex')), ['050100', `050100030b${Buffer.from('escola.test').toString('hex')}01bb`]);
+  const plain = await asked('socks5', [[5, 0], fine], 'http://[::1]:8080/');
+  assert.deepEqual([plain.problem, plain.way.heard[1].toString('hex')], [null, '05010003033a3a311f90']);
+  assert.equal((await asked('socks5', [[5, 0]])).problem, null, 'without a site, the greeting is enough');
+  const site = 'https://escola.test/';
+  assert.deepEqual((await asked('socks5', [[5, 255]], site)).problem, { reason: 'login' });
+  assert.deepEqual((await asked('socks5', ['HTTP/1.1 400 Bad Request\r\n\r\n'], site)).problem, { reason: 'protocol' });
+  assert.deepEqual((await asked('socks5', [[5, 0], [5, 4, 0, 1, 0, 0, 0, 0, 0, 0]], site)).problem, { reason: 'site', status: 4 });
+  // Quem saudou está no ar: se desliga ou se cala depois, é ao site que ele não chega. O do "ssh -D" faz assim.
+  assert.deepEqual((await asked('socks5', [[5, 0], null], site)).problem, { reason: 'site' });
+  assert.deepEqual((await asked('socks5', [[5, 0]], site, 300)).problem, { reason: 'site' });
+  for (const answers of [[null], []]) assert.deepEqual((await asked('socks5', answers, site, 300)).problem, { reason: 'silent' });
+});
+
+test('an exit where nobody is listening is silent, and an answer in pieces is still an answer', async () => {
+  const gone = await startWay();
+  await gone.stop();
+  for (const scheme of ['http', 'socks5']) {
+    await assert.rejects(reach({ name: 'VPN', url: `${scheme}://127.0.0.1:${gone.port}` }, 'https://escola.test/'), (error) => refused('exit_down')(error) && error.extra.reason === 'silent');
+  }
+  const slow = net.createServer((socket) => {
+    socket.on('error', () => {});
+    socket.once('data', () => {
+      socket.write('HTTP/1.');
+      setTimeout(() => socket.write('1 200 OK\r\n\r\n'), 100);
+    });
+  });
+  await new Promise((resolve) => slow.listen(0, '127.0.0.1', resolve));
+  await reach({ name: 'VPN', url: `http://127.0.0.1:${slow.address().port}` }, 'https://escola.test/');
+  await new Promise((resolve) => slow.close(resolve));
 });
 
 test('the manual of the command shows the same help that the command prints', () => {

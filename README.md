@@ -71,7 +71,7 @@ Tudo fica no seu computador, na pasta `.onedoor` da sua conta:
 
 O caminho exato aparece no terminal quando ela liga e em **Configurações**, na página.
 
-A One Door não envia nada a ninguém: só acessa os sites que você cadastra, o endereço de onde baixa o navegador e, se você configurar, o seu servidor de e-mail.
+A One Door não envia nada a ninguém: só acessa os sites que você cadastra, o endereço de onde baixa o navegador e, se você configurar, o seu servidor de e-mail e as suas saídas para a internet.
 
 - **Quem usa a sua conta neste computador usa os seus logins.** O navegador guarda as sessões como o seu navegador comum. Não há senha para abrir a página.
 - **Usuários e senhas guardados ficam cifrados,** com uma chave na mesma pasta. Copiar a pasta inteira leva os logins e as senhas. Trate a cópia como trataria as senhas.
@@ -105,7 +105,7 @@ Para deixar a One Door sempre ligada, abrir a página de qualquer lugar e ter um
 - **Site que pinta a tela inteira em uma imagem.** Os feitos em Flutter funcionam como os outros. Nos demais, como um jogo, a IA só tem a imagem, e o login não é reconhecido.
 - **WhatsApp Web.** Cada cadastro ocupa um dos aparelhos conectados do número. Fechado, ele não recebe mensagens e atualiza ao abrir. Chamadas, áudio e vídeo podem não funcionar.
 - **Um link de aplicativo não abre.** Endereços como `mailto:` dependem de um programa instalado, e a tela mostra só o navegador.
-- **O site vê o endereço de internet deste computador.** O navegador segue o proxy configurado nele, como qualquer outro.
+- **O site vê o endereço de internet deste computador.** O navegador segue o proxy configurado nele, como qualquer outro. Se o computador tem uma VPN que oferece um proxy, dá para escolher quais sites saem por ela, como explica o [guia da página](./docs/page.md).
 - **Datas em um Mac em inglês.** Nos campos de data que o navegador desenha, a ordem segue o idioma do Mac: em inglês, o mês vem antes do dia.
 
 ## Documentação
