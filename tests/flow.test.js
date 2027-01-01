@@ -658,7 +658,8 @@ test('an AI that finds the login down is told, and one e-mail leaves per fall', 
     const saved = ok(await server.web('POST', '/api/settings', settings(mail, { password: 'senha-errada' }))).settings;
     assert.deepEqual([saved.password, saved.host, saved.ready, saved.address], [true, '127.0.0.1', true, 'https://portas.escola.test/']);
     const refusedCheck = await server.api('POST', '/api/settings/check', {});
-    assert.deepEqual([refusedCheck.status, refusedCheck.body.error, refusedCheck.body.reason], [502, 'mail_failed', 'auth']);
+    // O motivo precisa chegar a quem está atrás de um proxy, que troca as respostas 502 e 504 pela página de erro dele.
+    assert.deepEqual([refusedCheck.status, refusedCheck.body.error, refusedCheck.body.reason], [409, 'mail_failed', 'auth']);
     end = await ended(server, (await aiOpen(server, system)).id);
     assert.deepEqual([end.result, end.mail, mail.messages.length], ['login_required', 'failed', 0]);
 

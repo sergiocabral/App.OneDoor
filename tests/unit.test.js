@@ -901,6 +901,16 @@ test('logins keep the values sealed and stop presenting a password that failed',
   fs.rmSync(dir, { recursive: true });
 });
 
+test('no refusal answers with a status that a proxy in front of the page swallows', () => {
+  // Um proxy troca as respostas 502 e 504 pela página de erro dele, e o motivo da recusa, que vem no corpo, se perde.
+  for (const file of ['main.js', 'main.md']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'server', file), 'utf8');
+    const codes = file.endsWith('.js') ? [...text.match(/const STATUS = \{([\s\S]*?)\n\};/)[1].matchAll(/:\s*(\d{3}),/g)] : [...text.matchAll(/^\| `\w+` \| (\d{3}) \|/gm)];
+    assert.ok(codes.length >= 15, `${file} lists the refusals`);
+    assert.deepEqual(codes.map(([, code]) => code).filter((code) => code === '502' || code === '504'), [], file);
+  }
+});
+
 test('operate leaves the icons out of the reading and keeps every reference', () => {
   const [one, two, far] = ['\ue001', '\uf054', '\u{f0123}'];
   const lines = [

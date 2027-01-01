@@ -121,7 +121,9 @@ const STATUS = {
   opening_closed: 410,
   too_large: 413,
   disk_full: 507,
-  mail_failed: 502,
+  // O e-mail não saiu. Não é 502 nem 504: um proxy na frente da página troca esses dois pela página de erro dele, e o motivo,
+  // que vem no corpo da resposta, se perde.
+  mail_failed: 409,
 };
 // Comandos que agem sobre o sistema aberto e o tempo que cada um pode levar.
 const ACT = {

@@ -12,7 +12,7 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 
 | Grupo | Testes | O que usa |
 | --- | --- | --- |
-| `unit` | 36 | Só o Node, sem navegador |
+| `unit` | 37 | Só o Node, sem navegador |
 | `flow` | 38 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
 | `browser` | 33 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 9 | O mesmo, mais um Chromium que abre a página da One Door |
@@ -66,6 +66,7 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - As configurações do e-mail são conferidas antes de gravar. A senha fica cifrada no banco e não aparece em nenhuma resposta. Fora da própria máquina, a conexão com o servidor de envio é sempre cifrada.
 - A senha guardada não segue para outro servidor nem para outro usuário: a troca sem a senha é recusada e nada muda.
 - O aviso de login caído diz qual sistema, quando e como entrar de novo. Um envio que falha vira um motivo que a página sabe explicar, sem nada da senha no log.
+- Nenhuma recusa responde com 502 nem com 504, no código e na tabela do [manual do servidor](../server/main.md): um proxy na frente da página trocaria a resposta pela página de erro dele.
 - A leitura da página é cortada em linha inteira, por galho, por profundidade ou por texto, sem mexer nas referências.
 - Os ícones feitos com letras de uma fonte própria saem da leitura. O elemento fica, com a referência, e só some a linha de texto que não tinha mais nada.
 - Um envio que o site recusou é contado uma vez por minuto para cada endereço, só com o nome dele e o código. Consultas, respostas em JSON, outros sites e conexões que caíram não contam.
@@ -92,7 +93,7 @@ A fila, a API e a tela compartilhada, com o [processo de mentira](./fake-driver.
 - O comando espera a vez na fila, desiste no prazo retirando o pedido, e diz quando o login caiu. Quando ninguém foi avisado por e-mail, a dica pede à IA que conte à pessoa.
 - Enquanto o comando espera um download, a abertura conta como em uso e não fecha pelo prazo. Quando o comando termina, o prazo volta a valer.
 - Os arquivos passam pelo serviço nos dois sentidos: o que o site baixou sai com o nome certo, e o que o site pediu chega a ele. O teto de arquivos vale para o envio anunciado e para o envio em pedaços, e um envio recusado não deixa nada no disco. Só um arquivo recebido nesta abertura pode ser entregue.
-- As configurações pelo comando: quem recebe, o servidor, a conferência sem envio e a mensagem de teste. A senha entra pela entrada padrão, e trocar o servidor ou o usuário sem ela é recusado.
+- As configurações pelo comando: quem recebe, o servidor, a conferência sem envio e a mensagem de teste. A senha entra pela entrada padrão, e trocar o servidor ou o usuário sem ela é recusado. A falha da conferência chega com o motivo, em uma resposta que um proxy não troca.
 - Só a própria página manda pedidos: outra origem é recusada no `POST` e na conexão da tela. Corpo grande demais recebe `too_large`.
 - Um pedido feito com um nome que a One Door não conhece é recusado, na página, na API e na conexão da tela. O nome que está em **Endereço desta página** passa. Só o comando desliga.
 - O primeiro login inteiro: abrir, entrar, **Já entrei**, o teste de fechar e abrir e a confirmação. Da segunda vez, a One Door reconhece sozinha.
