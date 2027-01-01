@@ -12,7 +12,7 @@ A One Door guarda o login de sites e mostra um por vez, para pessoas e IAs. Roda
 - **A IA pode tudo, sem pedir confirmação.** O comando não tem restrições a mais que a página.
 - **O login caído só é percebido no uso.** Não há conferência periódica. O e-mail só sai quando uma IA encontra o login caído, um por queda, e só se houver alguém na lista de quem recebe, que é opcional e começa em branco. Para a pessoa, basta a mensagem na tela.
 - **Nada do que é digitado na tela é guardado ou registrado.** O reconhecimento do login e a gravação dos passos para entrar usam só rótulos de campos, botões, links e títulos. Usuário e senha só ficam guardados quando alguém os informa no formulário próprio ou pelo comando, cifrados com a chave da pasta de dados, e não voltam por nenhum caminho.
-- **A senha guardada é apresentada uma vez por queda.** Se o site recusar, a entrada automática para até alguém agir.
+- **A senha guardada é apresentada uma vez por queda.** Se o site recusar, a entrada automática para até alguém agir. Se ficar a dúvida se ele aceitou, ela também para, e só volta sozinha com prova: o sistema abrir já dentro sem ninguém ter digitado uma senha nele desde então. Clicar no botão de entrar de um site que já lembra o usuário e a senha é apresentar a senha, e conta do mesmo jeito.
 - **Um sistema com uma saída para a internet escolhida nunca vai por outro caminho.** Sem ela, ele não abre, e quem pediu fica sabendo o motivo.
 - **Depois de fechar um sistema, só fica o que o login precisa.**
 - **A página é só em português.**

@@ -37,8 +37,11 @@ Systems
                                       Without options, whether One Door signs in by itself there, and the fields the
                                       site asks for. The saved values never come back. --stdin saves them: one value
                                       per line, in the order of "fields". An empty line keeps the value already saved.
-                                      --forget erases them. --resume tries them again after a refusal paused them.
-                                      The fields are known after somebody signs in once with a user and a password.
+                                      "click": true means that the site remembers the user and the password and its
+                                      own button is enough: there is no field, and --stdin with no line turns it on.
+                                      --forget erases what is saved. --resume lets One Door try again after a failure
+                                      made it stop: "paused" says which one. All of this is known only after
+                                      somebody signs in once on the page or by this command.
   note SYSTEM [TEXT] [--stdin] [--remove N]
                                       Without TEXT, the notes of the system. With TEXT, one more note: what you
                                       learned about the system, so that nobody has to find it out again.
@@ -68,7 +71,8 @@ Opening
                                       user and a password saved, One Door signs in instead, and "signin" is "entered".
   up OPENING                          You looked and the page is signed in: remember how it looks. Use it after
                                       signing in yourself, so that the next openings know that the login is there.
-  enter OPENING                       Sign in now with the saved user and password, even if a refusal paused them.
+                                      "hint" says what One Door learned from that sign-in, when there is something.
+  enter OPENING                       Sign in now with what One Door keeps for the system, even if a failure paused it.
 
 Reading (OPENING is the number given by "open", or the word "current" for whatever is open now)
   snapshot OPENING [--ref REF] [--depth N] [--find TEXT] [--max CHARS] [--plain]
@@ -175,7 +179,7 @@ Só um sistema fica aberto por vez na máquina, e pessoas usam a mesma fila. Por
 | `url` | Onde a página está |
 | `dialog` | Só quando o site abriu com um aviso na frente. É preciso responder antes de qualquer outra coisa |
 | `notes` | As anotações do sistema, cada uma com `id` e `text`. Vêm também quando o sistema não abre |
-| `signin` | Só quando o site pediu login e há usuário e senha guardados: como a One Door se saiu |
+| `signin` | Só quando o site pediu login e a One Door tem como entrar sozinha: como ela se saiu |
 | `mail` | Só quando o login caiu: o que houve com o aviso |
 | `hint` | O próximo passo, em uma frase |
 
@@ -203,16 +207,29 @@ Um valor por linha, na ordem de `fields`. Uma linha vazia mantém o que estava g
 
 Os campos só são conhecidos depois que alguém entra uma vez, pela página ou por este comando: a One Door vê quais campos e botões foram usados, nunca o que foi digitado. `can: false` diz que ela ainda não viu, ou que não dá para repetir (`why`: `code` para um site que pede código ou conferência junto com a senha, `keypad` para um teclado desenhado na tela).
 
+**Um site que já lembra o usuário e a senha** traz os dois preenchidos e só espera o clique no botão de entrar. Depois que alguém entra assim, `onedoor login 3` responde `click: true`, com `fields` vazio: não há valor para guardar. `onedoor login 3 --stdin`, sem linha nenhuma, aceita que a One Door clique nesse botão sozinha, e `--forget` desfaz.
+
 | `signin` | O que houve | O que fazer |
 | --- | --- | --- |
 | `entered` | Entrou | Trabalhar |
 | `refused` | O site não aceitou o usuário ou a senha | Contar à pessoa. A mesma senha não é apresentada de novo sozinha |
-| `changed` | A tela de entrada mudou | Entrar pela tela, se tiver como, e `onedoor up` |
-| `unsure` | A senha foi digitada e veio uma tela desconhecida | Ler a página. Pode ser um pedido de código |
-| `paused` | A última tentativa falhou, e ninguém agiu desde então | Contar à pessoa |
+| `changed` | O que está guardado não serve para a tela que o site mostrou, e nada foi apresentado | Entrar pela tela, se tiver como, e `onedoor up`: a One Door aprende com o que foi feito |
+| `unsure` | A senha foi apresentada e veio uma tela desconhecida | Ler a página. Pode ser um pedido de código |
+| `paused` | A One Door parou de entrar sozinha neste sistema: a última entrada falhou ou ficou em dúvida | Contar à pessoa. `onedoor login SISTEMA` diz o motivo |
 | `secret` | A senha guardada não abre mais nesta máquina | Pedir que ela seja guardada de novo |
 
 É uma tentativa por queda. `onedoor enter ABERTURA` faz mais uma a pedido, mesmo com a entrada parada. `onedoor login SISTEMA --resume` só tira a pausa, e a próxima abertura tenta. Insistir com uma senha recusada pode bloquear a conta no site.
+
+Em `onedoor login SISTEMA`, `paused` diz por que a One Door parou de entrar sozinha ali. Na página, o sistema aparece com a marca **Não entra sozinha**, ou **Senha recusada**.
+
+| `paused` | O que houve | Como volta |
+| --- | --- | --- |
+| `refused` | O site não aceitou o que foi apresentado | Alguém guarda outra senha, ou pede mais uma tentativa |
+| `unsure` | Depois da senha veio uma tela desconhecida, e não se sabe se o site aceitou | Sozinha, quando o sistema abrir já dentro sem ninguém ter digitado senha nele. Ou com `--resume` |
+| `retyped` | A entrada estava em dúvida, e alguém digitou uma senha pela tela. Não dá mais para saber qual das duas o site aceitou | Uma pessoa decide: `--resume` se a senha é a mesma, ou guarda a nova |
+| `changed` | A tela de entrada mudou, e o que está guardado não serve mais para ela | Alguém guarda o usuário e a senha de novo |
+| `stopped` | A entrada foi interrompida duas vezes seguidas | `--resume` |
+| `secret` | A senha guardada não abre mais nesta máquina | Alguém guarda de novo |
 
 ## Entrar por conta própria
 
@@ -225,7 +242,15 @@ printf '%s' "$SENHA" | onedoor fill 12 e5 --stdin --enter
 onedoor up 12                                    # a tela de agora é a de dentro
 ```
 
-`up` guarda a tela como exemplo de dentro, e as próximas aberturas passam a reconhecê-la. Se a One Door viu usuário e senha nesse login, a dica da resposta diz como guardá-los.
+`up` guarda a tela como exemplo de dentro, e as próximas aberturas passam a reconhecê-la. A dica da resposta (`hint`) diz o que a One Door aprendeu com esse login:
+
+| Dica | O que quer dizer |
+| --- | --- |
+| Dá para entrar sozinha da próxima vez | Ela viu os campos, ou viu que bastou o botão do site. Se a pessoa quiser, `onedoor login SISTEMA --stdin` guarda os valores ou aceita o clique |
+| Ela viu como foi a entrada e já faz sozinha | O que estava guardado não servia para a tela. O que foi feito agora entrou no lugar, com os mesmos valores. Não há mais nada a fazer |
+| Ela não viu como foi a entrada | O que está guardado continua sem servir, e a próxima abertura vai pedir login de novo. Conte à pessoa: da próxima vez, entrar pela página digitando o usuário e a senha, e clicar em **Já entrei** |
+
+Sem dica, não havia nada a aprender.
 
 ## Quando o login caiu
 

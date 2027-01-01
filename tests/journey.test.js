@@ -1039,7 +1039,7 @@ test('the page offers to save the user and the password, signs in alone and help
     await row(page, 'Clínica').locator('.chip', { hasText: 'Senha recusada' }).waitFor();
     const sent = sites.reports.length;
     await button(row(page, 'Clínica'), 'Abrir').click();
-    await strip.getByText('a senha guardada está parada desde que falhou').waitFor({ timeout: 60000 });
+    await strip.getByText('não estou entrando sozinha aqui desde a última vez que a entrada falhou').waitFor({ timeout: 60000 });
     assert.equal(sites.reports.length, sent);
     await tidy(page);
     // Pedir mais uma tentativa com ela é possível.
@@ -1080,6 +1080,217 @@ test('the page offers to save the user and the password, signs in alone and help
     await leave();
     await row(page, 'Toda vez').locator('.pill', { hasText: 'Entra sozinha' }).waitFor();
     assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
+  } finally {
+    await context.close();
+    await server.stop();
+  }
+});
+
+test('the page tells why the One Door stopped signing in alone on a system, and what somebody can do about it', async () => {
+  sites.reset();
+  const server = await boot();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'pt-BR' });
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  const strip = page.locator('#strip');
+  const veil = page.locator('#veil');
+  const window = page.locator('#dialog');
+  const button = (where, name) => where.getByRole('button', { name, exact: true });
+  const chip = (text) => row(page, 'Clínica').locator('.chip', { hasText: new RegExp(`^${text}$`) });
+  const click = (selector) => press(server, page, selector);
+  const enter = async () => {
+    await click('input[type=text], input[type=email]');
+    await page.keyboard.type(ACCOUNT.user);
+    await click('input[type=password]');
+    await page.keyboard.type(ACCOUNT.password);
+    await click('button');
+  };
+  const leave = async () => {
+    await button(page, 'Fechar').click();
+    await page.locator('#screen').waitFor({ state: 'hidden' });
+  };
+  try {
+    await page.goto(server.url);
+    await add(page, 'Clínica', sites.url('/clinica/'));
+    await button(row(page, 'Clínica'), 'Abrir').click();
+    await shown(page);
+    await enter();
+    await sleep(1500);
+    await button(page, 'Já entrei').click();
+    await strip.getByText('Você continua dentro do sistema?').waitFor({ timeout: 60000 });
+    await veilGone(page);
+    await button(strip, 'Estou dentro').click();
+    await strip.getByText('Se ele vencer, a One Door pode entrar sozinha.').waitFor();
+    const { id } = await server.system('Clínica');
+    assert.equal((await server.web('POST', `/api/systems/${id}/login`, { values: { f1: ACCOUNT.user, f2: ACCOUNT.password } })).status, 200);
+    await leave();
+    await chip('Entra sozinha').waitFor();
+
+    // O site faz uma pergunta no meio da entrada, e a pessoa fecha sem terminar: não dá para saber se ele aceitou a senha.
+    sites.account.busy = true;
+    sites.forget('clinica');
+    await button(row(page, 'Clínica'), 'Abrir').click();
+    await veil.getByText('Já existe uma sessão aberta. Deseja continuar?').waitFor({ timeout: 60000 });
+    await button(veil, 'Cancelar').click();
+    await strip.getByText('Usei o usuário e a senha guardados, e o site mostrou outra tela.').waitFor({ timeout: 30000 });
+    await leave();
+    // A lista diz o contrário de "Entra sozinha", e Configurar conta o que houve e como isso se resolve.
+    await chip('Não entra sozinha').waitFor();
+    assert.equal(await row(page, 'Clínica').locator('.chip').count(), 1);
+    await button(row(page, 'Clínica'), 'Configurar').click();
+    await window.getByText('Sem saber se ele aceitou, parei de entrar sozinha. Se o sistema abrir já dentro da próxima vez, volto sozinha.').waitFor();
+    assert.deepEqual(await window.locator('.zone', { hasText: 'Entrar sozinha' }).getByRole('button').allTextContents(), ['Apagar a senha', 'Tentar na próxima abertura', 'Trocar a senha']);
+    await tidy(page);
+    await button(window, 'Cancelar').click();
+
+    // Na abertura seguinte ela não tenta, e diz por quê. A pessoa entra digitando: agora há duas senhas possíveis, e a guardada
+    // espera alguém dizer se ainda vale.
+    sites.account.busy = false;
+    const sent = sites.reports.length;
+    await button(row(page, 'Clínica'), 'Abrir').click();
+    await strip.getByText('não estou entrando sozinha aqui desde a última vez que a entrada falhou').waitFor({ timeout: 60000 });
+    assert.equal(sites.reports.length, sent);
+    await enter();
+    await strip.getByText('Como alguém digitou a senha pela tela, não sei se a guardada ainda vale. Quer guardar a de agora?').waitFor({ timeout: 30000 });
+    assert.deepEqual(await strip.getByRole('button').allTextContents(), ['Trocar a senha guardada', 'Agora não']);
+    await leave();
+    await chip('Não entra sozinha').waitFor();
+    await button(row(page, 'Clínica'), 'Configurar').click();
+    await window.getByText('Uma entrada minha ficou em dúvida e, depois disso, alguém digitou a senha pela tela.').waitFor();
+    await tidy(page);
+    await button(window, 'Tentar na próxima abertura').click();
+    await page.getByText('Na próxima vez que o site pedir login, a One Door tenta de novo.').waitFor();
+    await chip('Entra sozinha').waitFor();
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    throw await showing(error, page);
+  } finally {
+    await context.close();
+    await server.stop();
+  }
+});
+
+test('a site that remembers the login: the page offers its button, tells when it fails and when a sign-in taught nothing', async () => {
+  sites.reset();
+  const remembered = { user: ACCOUNT.user, password: ACCOUNT.password, unit: 'Matriz' };
+  sites.account.kept = remembered;
+  const server = await boot();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'pt-BR' });
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  const strip = page.locator('#strip');
+  const window = page.locator('#dialog');
+  const button = (where, name) => where.getByRole('button', { name, exact: true });
+  const zone = () => window.locator('.zone', { hasText: 'Entrar sozinha' });
+  // O que a página do site mostra, lido por ela mesma.
+  const site = async (code) => {
+    const { body } = await server.api('POST', `/api/openings/${(await server.state()).opening.id}/act`, { cmd: 'eval', args: { code } });
+    return body.result ? body.result.result : null;
+  };
+  // Os campos desta tela não têm nome: o lugar de cada campo e de cada botão vem do próprio site de mentira.
+  const tap = async (name) => {
+    const at = await spot(page, ...(await until(() => site(`described ? spot(${JSON.stringify(name)}) : null`), 15000, `${name} on the site`)));
+    await page.mouse.click(at.x, at.y);
+    await sleep(200);
+  };
+  // "whole" é como o campo fica, quando o site já tinha alguma coisa nele.
+  const type = async (name, text, whole = text) => {
+    await tap(name);
+    await until(() => site(`listening === ${JSON.stringify(name)}`), 10000, 'the site to listen to the field');
+    await page.keyboard.type(text);
+    await until(() => site(`heard(${JSON.stringify(name)}) === ${JSON.stringify(whole)}`), 10000, 'the whole text in the site');
+  };
+  const inside = () => until(() => site('screen === INSIDE'), 15000, 'the page after the login');
+  const start = async () => {
+    await button(row(page, 'Ponto'), 'Abrir').click();
+    await shown(page);
+  };
+  const leave = async () => {
+    await button(page, 'Fechar').click();
+    await page.locator('#screen').waitFor({ state: 'hidden' });
+  };
+  try {
+    await page.goto(server.url);
+    await add(page, 'Ponto', sites.url('/desenho/'));
+    await start();
+    // Como quem lê o aviso antes de agir: a One Door já olhou a tela que a abertura encontrou.
+    await strip.getByText('Entre no sistema do jeito que ele pedir.').waitFor();
+    await tap('Entrar');
+    await inside();
+    await button(page, 'Já entrei').click();
+    await strip.getByText('O site pediu login de novo depois de reabrir.').waitFor({ timeout: 60000 });
+    await veilGone(page);
+    await button(strip, 'Este site pede login toda vez').click();
+    // Ninguém digitou nada: o que a One Door viu foi o clique, e é isso que ela oferece repetir.
+    await strip.getByText('Neste site bastou o botão de entrar, porque ele lembra o usuário e a senha.').waitFor();
+    assert.deepEqual(await strip.getByRole('button').allTextContents(), ['Entrar sozinha', 'Agora não']);
+    sites.reports.length = 0;
+    await button(strip, 'Entrar sozinha').click();
+    await strip.getByText('Entrei pelo botão do site, que lembra o usuário e a senha.').waitFor({ timeout: 60000 });
+    assert.deepEqual(sites.reports, [{ site: 'desenho', user: ACCOUNT.user, password: ACCOUNT.password }]);
+    await leave();
+    await row(page, 'Ponto').locator('.pill', { hasText: 'Entra sozinha' }).waitFor();
+    // Em Configurar não há usuário nem senha para trocar: só o clique, que dá para desligar.
+    await button(row(page, 'Ponto'), 'Configurar').click();
+    await window.getByText('a One Door clica no botão de entrar dele. O usuário e a senha ficam com o site, que lembra os dois.').waitFor();
+    assert.deepEqual(await zone().getByRole('button').allTextContents(), ['Parar de entrar sozinha']);
+    await tidy(page);
+    await button(window, 'Cancelar').click();
+
+    // O site deixou de aceitar o que lembrava. A página diz o que a One Door fez, e a lista mostra que ela parou.
+    sites.account.password = 'outra';
+    await button(row(page, 'Ponto'), 'Abrir').click();
+    await strip.getByText('Cliquei no botão de entrar do site, e ele não aceitou o usuário e a senha que lembrava.').waitFor({ timeout: 60000 });
+    assert.deepEqual(await strip.getByRole('button').allTextContents(), []);
+    await leave();
+    await row(page, 'Ponto').locator('.chip', { hasText: /^Não entra sozinha$/ }).waitFor();
+    await button(row(page, 'Ponto'), 'Configurar').click();
+    await window.getByText('Cliquei no botão de entrar do site e não entrei, e parei de tentar.').waitFor();
+    assert.deepEqual(await zone().getByRole('button').allTextContents(), ['Parar de entrar sozinha', 'Tentar na próxima abertura']);
+    await button(window, 'Parar de entrar sozinha').click();
+    await button(window, 'Confirmar: parar').click();
+    await page.getByText('A One Door não entra mais sozinha em Ponto.').waitFor();
+    await row(page, 'Ponto').locator('.chip').waitFor({ state: 'detached' });
+    // O clique continua conhecido, e dá para ligar de novo sem abrir o sistema.
+    await button(row(page, 'Ponto'), 'Configurar').click();
+    await window.getByText('basta o botão de entrar dele, porque o site lembra o usuário e a senha.').waitFor();
+    assert.deepEqual(await zone().getByRole('button').allTextContents(), ['Entrar sozinha']);
+    await button(window, 'Cancelar').click();
+
+    // O site esqueceu tudo, e a pessoa entra digitando: agora o que há para guardar são o usuário e a senha.
+    sites.reset();
+    sites.account.kept = {};
+    await start();
+    await strip.getByText('Este sistema pediu login de novo.').waitFor({ timeout: 30000 });
+    await type('Usuário', ACCOUNT.user);
+    await type('Senha', ACCOUNT.password);
+    await tap('Entrar');
+    await inside();
+    await strip.getByText('Este site pede login a cada abertura, e a One Door pode entrar sozinha.').waitFor({ timeout: 30000 });
+    assert.deepEqual(await strip.getByRole('button').allTextContents(), ['Guardar usuário e senha', 'Agora não']);
+    const { id } = await server.system('Ponto');
+    assert.equal((await server.web('POST', `/api/systems/${id}/login`, { values: { f1: ACCOUNT.user, f2: ACCOUNT.password } })).status, 200);
+    await leave();
+
+    // A tela mudou: o campo da senha agora mostra o que se digita, e a senha guardada não entra nele. A pessoa corrige outro
+    // campo e entra pelo botão. Do que foi digitado nada fica, e por isso não há como repetir: a página diz isso, em vez de
+    // deixar a próxima abertura pedir login sem explicação.
+    sites.account.kept = remembered;
+    sites.account.bare = true;
+    sites.reports.length = 0;
+    await start();
+    await strip.getByText('A tela de entrada deste site mudou, e não consegui entrar sozinha.').waitFor({ timeout: 60000 });
+    assert.deepEqual(sites.reports, []);
+    await type('Unidade', ' Filial', 'Matriz Filial');
+    await tap('Entrar');
+    await inside();
+    await strip.getByText('Você está dentro, mas não vi como entrou, e o usuário e a senha guardados continuam sem servir para a tela deste site.').waitFor({ timeout: 30000 });
+    await tidy(page);
+    await leave();
+    assert.deepEqual(errors, []);
+    assert.ok(!server.logs().includes('Sénha 1'));
   } catch (error) {
     throw await showing(error, page);
   } finally {

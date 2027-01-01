@@ -84,7 +84,8 @@ const native = createNative({
   saw: operator.saw,
   downloaded: operator.downloaded,
   also: `(tell) => ((${DESCRIBE})(), (${WATCHER})(tell))`,
-  heard: (data) => data.kind === 'signin' && signin.noted(data),
+  // Uma senha digitada por alguém também interessa a quem guarda a senha do sistema.
+  heard: (data) => data.kind === 'signin' && signin.noted(data) && emit('keyed'),
 });
 
 // Os envios que o site recusou.
@@ -766,7 +767,7 @@ const commands = {
   },
   ...operator.commands,
   // O que se viu do login nesta abertura, sem nenhum valor. Só pode ser perguntado uma vez.
-  recorded: () => ({ login: signin.recorded() }),
+  recorded: (args) => ({ login: signin.recorded(args) }),
   signin: signin.enter,
   stop,
 };

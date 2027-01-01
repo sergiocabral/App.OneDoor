@@ -39,7 +39,7 @@ Um cadastro novo ainda não tem login. Peça à pessoa:
 1. abrir a página da One Door, no endereço que `onedoor version` mostra;
 2. clicar em **Abrir** e entrar do jeito que o site pedir;
 3. clicar em **Já entrei** e responder à pergunta;
-4. se o site usa usuário e senha, clicar em **Guardar usuário e senha**, para a One Door entrar sozinha quando o login vencer;
+4. se o site usa usuário e senha, clicar em **Guardar usuário e senha**, para a One Door entrar sozinha quando o login vencer. Em um site que já lembra os dois e só espera o clique no botão de entrar, a oferta é **Entrar sozinha**, sem nada para digitar;
 5. clicar em **Fechar**.
 
 Um site público, sem login, não precisa disso: abra e use.
@@ -71,7 +71,9 @@ onedoor close 12
 - **`unsure` e a página pede login.** `onedoor down N`. Com usuário e senha guardados, a One Door entra na hora, e `verdict: inside` diz que você pode seguir. Sem eles, o comando marca o sistema e fecha: diga à pessoa e pare.
 - **A tela pede login, mas ele ainda vale.** Alguns sites mostram a entrada no endereço cadastrado até a quem já entrou. Para conferir, abra com `--keep` e vá a uma página de dentro com `goto`. Se ela abrir, rode `onedoor up N`, siga e sugira à pessoa trocar o endereço cadastrado pelo dela: `onedoor edit "Loja" --url ENDEREÇO` mantém o login.
 - **Caiu no meio do trabalho.** `happened` traz `login: entered` quando a One Door entrou de novo: leia a página outra vez, porque ela recarregou. Se isso acontece depois de `goto` ou `reload`, vá pelos menus do site e anote. Com `login: lost`, olhe a tela e, se ela pedir login, `onedoor down N`.
-- **`signin` diz por que a senha guardada não resolveu.** Conte isso à pessoa. `refused`: o site não aceitou. `changed`: a tela de entrada mudou. `unsure`: a senha entrou e veio uma tela desconhecida, como um pedido de código. `paused`: uma tentativa anterior falhou. `secret`: a senha precisa ser guardada de novo.
+- **`signin` diz por que a One Door não entrou sozinha.** Conte isso à pessoa. `refused`: o site não aceitou. `changed`: o que está guardado não serve para a tela que o site mostrou, e nada foi apresentado. `unsure`: a senha entrou e veio uma tela desconhecida, como um pedido de código. `paused`: ela parou de entrar sozinha ali depois de uma falha ou de uma dúvida, e `onedoor login "Loja"` diz o motivo em `paused`. `secret`: a senha precisa ser guardada de novo.
+- **Depois de `changed`, quem entra ensina.** Se a pessoa entrar pela página e clicar em **Já entrei**, ou se você entrar a pedido dela e rodar `onedoor up N`, a One Door troca o que tinha guardado pelo que foi feito. A dica da resposta (`hint`) diz se ela já entra sozinha de novo ou se não viu como foi a entrada. Nesse segundo caso, passe à pessoa o que a dica pede.
+- **Na página, a marca Não entra sozinha** é o mesmo `paused`: a One Door parou de tentar naquele sistema. O sistema continua abrindo, e quem entra é uma pessoa. Com `unsure`, ela volta sozinha quando o sistema abrir já dentro. Com os outros motivos, espera alguém.
 - **É uma tentativa por queda.** `onedoor enter N` faz outra com a mesma senha. Use só se a pessoa pedir: insistir pode bloquear a conta no site.
 - **`mail` diz se alguém foi avisado por e-mail.** Com `sent` ou `already_sent`, sim. Com qualquer outro valor, a pessoa só fica sabendo por você.
 
@@ -93,7 +95,7 @@ $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($f
 Get-Content -Encoding UTF8 arquivo-da-senha | onedoor fill 12 e5 --stdin --enter
 ```
 
-Só guarde usuário e senha na One Door quando a pessoa pedir: `onedoor login "Loja" --stdin`, com um valor por linha, na ordem de `fields`.
+Só guarde usuário e senha na One Door quando a pessoa pedir: `onedoor login "Loja" --stdin`, com um valor por linha, na ordem de `fields`. Com `click: true` não há campo: o site lembra o usuário e a senha, e o mesmo comando, sem linha nenhuma, aceita que a One Door clique no botão de entrar dele. Também só a pedido.
 
 ## Recusas comuns
 

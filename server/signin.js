@@ -13,6 +13,7 @@ const plain = (text) =>
     .toLowerCase();
 
 const EVENTS = 400; // acontecimentos lembrados de uma abertura
+const SEEN = 6; // cliques de que se guarda a tela em que aconteceram
 const VALUE = 500; // letras de um usuário ou de uma senha
 const APPEAR = 15000; // espera por um campo que ainda não apareceu
 const ANSWER = 30000; // espera pela resposta do site depois de enviar
@@ -101,8 +102,9 @@ function LOOK() {
 }
 
 // Conta onde alguém digitou, escolheu e clicou, com os rótulos dos campos. Nunca manda um valor. Roda no mundo isolado de
-// cada documento e devolve a função que põe os ouvintes, para quem precisar repô-los.
-function WATCH(tell, look) {
+// cada documento e devolve a função que põe os ouvintes, para quem precisar repô-los. "collect" é a leitura da tela que
+// reconhece o login (session.js).
+function WATCH(tell, look, collect) {
   // Um quadro sem origem não tem como ser reconhecido depois.
   const { origin } = self;
   if (origin === 'null') return () => {};
@@ -113,6 +115,7 @@ function WATCH(tell, look) {
   const typed = new WeakSet();
   let told = new WeakSet(); // já contado desde o último clique
   let last = 0;
+  let looks = 0; // cliques deste documento que já levaram a tela junto
   let enteredAt = -Infinity;
 
   const hides = (el) => {
@@ -134,6 +137,8 @@ function WATCH(tell, look) {
       at: Date.now(),
       robot: robot || undefined,
       waits: fields.filter(hides).length > 0,
+      // Um campo de senha comum, à vista e em branco. O de uma tela desenhada só mostra o que tem depois de receber o clique.
+      empty: fields.some((one) => hides(one) && !look.isDrawn(one) && one.value === '') || undefined,
       el: about(el),
       // Os campos à vista, e os que já têm alguma coisa escrita.
       fields: fields.slice(0, 40).map(number),
@@ -164,9 +169,13 @@ function WATCH(tell, look) {
     if (!path.length || path.some((el) => look.isField(el) || look.isMark(el) || /^(select|option|label)$/.test(el.localName))) return;
     const button = path.find((el) => el.matches(look.ACTS)) || path.find((el, at) => points(el) && !points(path[at + 1]));
     const act = button || path[0];
+    const choice = /^(tab|option|radio|combobox|checkbox|switch)$/.test(act.getAttribute('role') || '') || undefined;
     report('click', act, {
       vague: !button || undefined,
-      choice: /^(tab|option|radio|combobox|checkbox|switch)$/.test(act.getAttribute('role') || '') || undefined,
+      choice,
+      // O que a tela mostrava na hora, para saber depois se o clique foi na tela de login. Só rótulos, e só nos primeiros
+      // cliques em um botão de verdade: ler a página inteira a cada clique pesaria.
+      seen: button && !choice && looks++ < 6 ? collect().items : undefined,
     });
     told = new WeakSet();
   };
@@ -230,7 +239,7 @@ function FIND(want, look) {
 
 // As duas partes que rodam na página, já com o que elas têm em comum. O Chromium recebe a primeira como texto. A segunda
 // precisa ser uma função de verdade, porque o Playwright não chama um texto.
-const WATCHER = `(tell) => (${WATCH})(tell, (${LOOK})())`;
+const WATCHER = `(tell) => (${WATCH})(tell, (${LOOK})(), ${session.collect})`;
 const FINDER = new Function('want', `return (${FIND})(want, (${LOOK})());`);
 const MASKS = new Function('el', `return (${LOOK})().masks(el);`);
 
@@ -261,14 +270,50 @@ function asSubmit({ on, el, vague, choice }) {
   return vague ? 1 : el.text || el.label ? 2 : 1;
 }
 
+// Em uma tela desenhada, o botão de uma receita que só tem o clique precisa dizer que é o de entrar. "OK", "Continuar" e
+// "Confirmar" também fecham avisos e existem dentro do sistema.
+const ENTERS = /^(entrar|acessar|logar|autenticar|conectar|iniciar sessao|(fazer |efetuar )?log ?in|log ?on|sign ?in|enter)\b/;
+
+// Ninguém digitou uma senha. Quando bastou clicar no botão de entrar, é porque o site já lembrava o usuário e a senha, e o
+// clique é o passo inteiro. Só vale o clique dado em uma tela de login conhecida ("before", os rótulos de cada uma: a que a
+// abertura encontrou e as guardadas do sistema), em um botão de entrar, sem nada digitado e sem um campo de senha em branco
+// à vista. Em um teclado desenhado pelo site também ninguém digita a senha, e não há como repetir: nele alguém digitou o
+// usuário, ou o campo estava em branco um clique antes.
+function pressed(events, sent, before) {
+  const typed = events.some((event) => event.on === 'type' || event.on === 'enter');
+  if (sent >= 0 && (typed || events.slice(0, sent + 1).some((event) => event.empty))) return { refused: 'keypad' };
+  const known = (Array.isArray(before) ? before : []).filter(Array.isArray).map((screen) => new Set(screen));
+  const there = (event) => {
+    const items = Array.isArray(event.seen) ? event.seen.filter((item) => typeof item === 'string') : [];
+    const { features } = session.shape({ items });
+    return features.length >= 2 && known.some((screen) => features.filter((feature) => screen.has(feature)).length / features.length >= 0.7);
+  };
+  // Com a senha à vista em um campo da página, o clique que a envia é o de entrar, diga o botão o que disser. Em uma tela
+  // desenhada nenhum campo mostra isso, e só resta o que o botão diz.
+  const named = (event) => (event.form.some(isSecret) ? asSubmit(event) === 3 : !isEye(event.el) && !event.choice && ENTERS.test(plain(event.el.text || event.el.label)));
+  const enters = (event) => event.on === 'click' && !event.vague && !event.robot && !event.empty && named(event) && there(event);
+  const at = typed ? -1 : events.findLastIndex(enters);
+  if (at < 0) return sent < 0 ? null : { refused: 'keypad' };
+  const click = events[at];
+  // Opções marcadas antes, na mesma tela: a unidade em uma lista, "manter conectado".
+  const picks = new Map();
+  events.slice(0, at).forEach((event) => {
+    if (event.on !== 'pick' || event.doc !== click.doc || isEye(event.el)) return;
+    const { origin, checked, option } = event;
+    picks.set(event.el.n, { do: 'pick', origin, checked, option, el: keep(event.el, event.fields) });
+  });
+  // O passo se chama "press", e não "click". Uma versão anterior a esta não conhece os passos que só têm o clique: com
+  // "click" ela apertaria o botão a cada abertura, sem contar a tentativa. Com um nome que ela não conhece, não faz nada.
+  return { steps: [...[...picks.values()].slice(-6), { do: 'press', last: true, origin: click.origin, el: keep(click.el, click.fields) }] };
+}
+
 // Os passos para entrar, a partir do que aconteceu na tela. Devolve { steps }, { refused } quando não há como repetir, ou
-// null quando ninguém digitou uma senha.
-function tidy(events) {
+// null quando não se viu como alguém entrou. "before" são as telas de login conhecidas, cada uma com os rótulos dela.
+function tidy(events, before) {
   const holds = (event) => (event.on === 'click' || event.on === 'enter') && event.form.some(isSecret);
   const keyed = events.findIndex((event) => event.on === 'type' && isSecret(event.el));
   const sent = events.findIndex(holds);
-  // Havia uma senha no campo e ninguém digitou: ela veio de um teclado desenhado pelo site.
-  if (keyed < 0) return sent < 0 ? null : { refused: 'keypad' };
+  if (keyed < 0) return pressed(events, sent, before);
   // Quem errou tentou de novo na mesma tela. O primeiro gesto em uma tela que não pede senha já é de depois do login, mesmo
   // que ela peça um código.
   const from = sent < 0 ? keyed : sent;
@@ -353,6 +398,9 @@ function keep({ n, typed, ...el }, fields) {
   return { ...el, ...(place >= 0 ? { place } : {}) };
 }
 
+// Passos sem campo nenhum: o site já lembra o usuário e a senha, e entrar é só clicar no botão dele.
+const clickOnly = (steps) => Array.isArray(steps) && !steps.some((step) => step.do === 'fill');
+
 // Os campos que a pessoa preenche para guardar, com os nomes que o site usa.
 function fieldsOf(steps) {
   return steps
@@ -363,8 +411,9 @@ function fieldsOf(steps) {
     });
 }
 
-// Os passos novos são só uma parte dos antigos? É o que acontece quando o site lembra o usuário e pede apenas a senha. Os
-// antigos continuam valendo, porque a repetição pula o que o site não pedir.
+// Os passos novos são só uma parte dos antigos? É o que acontece quando o site lembra o usuário e pede apenas a senha, ou
+// lembra os dois e só espera o clique no botão. Os antigos continuam valendo, porque a repetição pula o que o site não
+// pedir. Quem decide trocá-los mesmo assim, quando eles acabaram de não servir para a tela, são os logins guardados.
 function covers(old, steps) {
   const fills = (list) => list.filter((step) => step.do === 'fill');
   const before = fills(old);
@@ -426,13 +475,17 @@ function createSignin(host) {
   let screen = null; // a tela em que alguém começou a entrar
   let looking = false;
 
-  // Um acontecimento contado pela página. Os gestos da própria tentativa não contam.
+  // Um acontecimento contado pela página. Os gestos da própria tentativa não contam. Devolve se alguém acabou de digitar em
+  // um campo de senha: quem guarda uma senha em dúvida precisa saber que outra pode ter entrado.
   function noted(event) {
-    if (turn || !event.el || !Array.isArray(event.form) || !Array.isArray(event.fields)) return;
+    if (turn || !event.el || !Array.isArray(event.form) || !Array.isArray(event.fields)) return false;
     if (!screen && !looking && event.on === 'type' && event.waits && !isCode(event.el)) look();
     events.push(event);
+    // A tela de cada clique só interessa nos últimos.
+    if (event.seen) for (const old of events.filter((one) => one.seen).slice(0, -SEEN)) delete old.seen;
     // O login costuma estar no começo da abertura, ou acabou de acontecer: quando a lista enche, sai o que está no meio.
     if (events.length > EVENTS) events.splice(EVENTS / 2, 1);
+    return event.on === 'type' && isSecret(event.el);
   }
 
   // A tela que tem o campo da senha é a de fora, com certeza. Ela é lida na primeira letra, antes de o site seguir adiante.
@@ -443,8 +496,9 @@ function createSignin(host) {
     looking = false;
   }
 
-  function recorded() {
-    const found = tidy(events);
+  // O que se viu do login desde a última pergunta. "before" são as telas de login conhecidas, cada uma com os rótulos dela.
+  function recorded({ before } = {}) {
+    const found = tidy(events, before);
     const seen = found && screen ? { ...found, screen } : found;
     events = [];
     screen = null;
@@ -536,14 +590,30 @@ function createSignin(host) {
     return within(el.evaluate((box, on) => box.checked === on || box.click(), step.checked), 5000);
   }
 
-  async function submit(mine, step, secret) {
-    const found = step.do === 'click' ? await find(mine, step, 5000) : null;
+  // Envia. "alone" é a receita que só tem o clique: nela quem apresenta a senha é o próprio site, neste clique, e por isso ele
+  // conta como a senha digitada. Devolve se alguma coisa foi apertada.
+  async function submit(mine, step, secret, alone) {
+    const found = step.do === 'click' || step.do === 'press' ? await find(mine, step, 5000) : null;
     // Primeiro só confere se dá para clicar. Assim um clique que falhou não vira uma segunda tentativa.
     const works = found && (await found.el.click({ trial: true, timeout: 5000 }).then(() => true, () => false));
-    if (mine.stopped) return;
-    if (works) return found.el.click({ timeout: 5000 }).catch(() => {});
+    if (mine.stopped) return false;
+    if (works) {
+      if (alone) mine.typed = true;
+      await found.el.click({ timeout: 5000 }).catch(() => {});
+      return true;
+    }
     if (secret) await secret.el.press('Enter', { timeout: 5000 }).catch(() => {});
+    return !!secret;
   }
+
+  // Que tela veio depois da senha, para o log: sem nada do site, só se o endereço é o mesmo e que campos ela tem.
+  const sight = (shot, screens, late) => ({
+    same: screens.some((old) => old.where === shot.where),
+    fields: shot.features.filter((feature) => feature.startsWith('field:')).length,
+    hides: !!shot.password,
+    busy: host.busy(),
+    late,
+  });
 
   // Espera o site responder. Entrou quando a tela é a de dentro. Foi recusada quando ele continua pedindo a mesma senha.
   async function outcome(mine, judge, secret, screens, sent) {
@@ -564,13 +634,13 @@ function createSignin(host) {
         if (settled && judge(settled) === 'inside') return { result: 'entered', shot: settled };
       }
       // Uma tela que só pede um código também tem um campo que esconde o texto. Por isso o campo precisa ser o mesmo.
-      const asks = screens.some((old) => session.alike(old, shot) >= 0.7) || !!(await find(mine, { ...secret, strict: true }));
+      const asks = screens.some((old) => session.alike(old, shot) >= 0.7) || (!!secret && !!(await find(mine, { ...secret, strict: true })));
       const now = JSON.stringify([shot.where, shot.features, asks]);
       // Com um pedido ainda sem resposta, a tela parada não quer dizer nada.
       calm = now === last && !host.busy() ? calm + 1 : 0;
       last = now;
       if (calm < (asks ? 8 : 12) && !late) continue;
-      if (!asks || host.busy()) return { result: 'unsure', shot };
+      if (!asks || host.busy()) return { result: 'unsure', shot, after: sight(shot, screens, late) };
       // Se o site não fez nenhum pedido, a senha não chegou a ser enviada: o botão de entrar é outro.
       return { result: host.sent() > sent ? 'refused' : 'changed', shot };
     }
@@ -582,7 +652,7 @@ function createSignin(host) {
     const judge = (shot) => session.judge(shot, outside, inside).verdict;
     if (!(await host.clear())) return { result: 'unsure' };
     // Quem pediu a tentativa no meio do uso pode estar em outra página do site.
-    if (home && !(await find(mine, steps[0], 1500)) && !(await find(mine, fills[0]))) {
+    if (home && !(await find(mine, steps[0], 1500)) && !(fills.length && (await find(mine, fills[0])))) {
       await within(host.home(), 20000);
       await host.settle({ max: 12000 });
     }
@@ -596,8 +666,12 @@ function createSignin(host) {
     for (const [at, step] of steps.entries()) {
       if (mine.stopped) return { result: 'unsure' };
       if (step.last) {
+        // Sem campo para preencher, a tela de login é a de agora, e sem o clique nada foi apresentado ao site.
+        const alone = !fills.length;
+        const screen = alone ? await within(host.capture(), 5000) : null;
+        if (screen) screens.push(screen);
         sent = host.sent();
-        await submit(mine, step, filled);
+        if (!(await submit(mine, step, filled, alone)) && alone) return { result: mine.stopped ? 'unsure' : 'changed' };
         break;
       }
       if (step.do === 'fill') {
@@ -621,7 +695,8 @@ function createSignin(host) {
   }
 
   // Uma tentativa. Devolve o resultado (entered, refused, changed ou unsure), a tela em que parou e se a senha chegou a
-  // ser digitada. Nenhum texto do Playwright sai daqui: ele repete o que foi digitado.
+  // ser apresentada ao site ("typed"): digitada aqui, ou enviada por ele mesmo no clique de uma receita que só tem o clique.
+  // Em dúvida, "after" descreve a tela que veio depois. Nenhum texto do Playwright sai daqui: ele repete o que foi digitado.
   async function enter(args) {
     if (turn) throw refuse('not_ready');
     const mine = { stopped: false, typed: false };
@@ -639,7 +714,7 @@ function createSignin(host) {
       // A senha recusada não fica escrita no campo, à vista de quem lê a página.
       if (end.result !== 'entered' && mine.typed && !mine.stopped) {
         const secret = args.steps.findLast((step) => step.do === 'fill' && step.secret);
-        const found = await find(mine, secret);
+        const found = secret ? await find(mine, secret) : null;
         // Um campo comum, que já é de outra tela, não é tocado.
         const holds = found && ((await within(found.el.evaluate(MASKS), 2000)) || (await has(found.el, args.values[secret.key], true)));
         if (holds) await found.el.fill('', { timeout: 2000 }).catch(() => {});
@@ -667,4 +742,4 @@ function createSignin(host) {
   return { noted, recorded, enter, dialog };
 }
 
-module.exports = { createSignin, tidy, fieldsOf, covers, carry, assemble, WATCHER, FINDER };
+module.exports = { createSignin, tidy, fieldsOf, clickOnly, covers, carry, assemble, WATCHER, FINDER };

@@ -49,14 +49,24 @@ A janela **Configurar** de um sistema tem a área **Anotações**. A lista vem d
 
 ### Entrar sozinha
 
-Cada sistema da situação traz em `login` se dá para guardar (`can`), por que não (`why`), se há algo guardado (`saved`) e se a entrada automática parou (`paused`). A página nunca recebe o usuário nem a senha.
+Cada sistema da situação traz em `login` se dá para guardar (`can`), por que não (`why`), se há algo guardado (`saved`), se a entrada automática parou (`paused`) e, quando entrar é só clicar no botão de um site que lembra o usuário e a senha, `click`. A página nunca recebe o usuário nem a senha.
 
 | Onde | O que mostra |
 | --- | --- |
-| Lista | A marca **Entra sozinha** no sistema com senha guardada. **Senha recusada** ou **Senha parada** quando a última tentativa falhou |
-| **Configurar**, área **Entrar sozinha** (`aloneZone`) | A situação em uma frase, e os botões que servem a ela: **Guardar usuário e senha**, **Trocar a senha**, **Apagar a senha**, **Tentar na próxima abertura**. Sem nada gravado, explica como a One Door aprende |
-| Faixa, depois de um login confirmado | A oferta de guardar, com **Agora não** |
+| Lista | A marca **Entra sozinha** no sistema em que a One Door entra sem ajuda. **Não entra sozinha** quando a última entrada falhou ou ficou em dúvida, e **Senha recusada** quando o site não aceitou a senha guardada |
+| **Configurar**, área **Entrar sozinha** (`aloneZone`) | O que houve e o que fazer, em uma frase por motivo da pausa (`PAUSED`), e os botões que servem a ela: **Guardar usuário e senha**, **Trocar a senha**, **Apagar a senha**, **Tentar na próxima abertura**. Sem nada gravado, explica como a One Door aprende |
+| Faixa, depois de um login confirmado | A oferta de guardar, com **Agora não**. Ou o que a One Door aprendeu sozinha (`learned_alone`), ou que não viu como a pessoa entrou (`not_learned`) |
 | Faixa, com o login caído | Por que a senha guardada não resolveu, com **Trocar a senha guardada** e, se ainda não houve tentativa, **Usar a senha guardada** |
+
+Com `click`, não há usuário nem senha guardados aqui, e os textos e os botões mudam:
+
+| Onde | Com `click` |
+| --- | --- |
+| Faixa, depois de um login confirmado | A oferta é **Entrar sozinha**, sem formulário: aceitar manda `{ values: {} }` (`armAlone`) e, se o site está pedindo login, já faz a tentativa |
+| **Configurar** | **Entrar sozinha**, enquanto a oferta não foi aceita. Depois, **Parar de entrar sozinha** no lugar de **Apagar a senha**, e nenhum **Trocar a senha**. As frases da pausa são as de `PAUSED_CLICK` |
+| Faixa, com o login caído | As frases de `SIGNIN_CLICK`, e **Tentar entrar sozinha** no lugar de **Usar a senha guardada** |
+| Lista | Depois de uma recusa, **Não entra sozinha**: não há senha guardada aqui para chamar de recusada |
+| Tela, durante a tentativa | "A One Door está entrando pelo botão do site, que lembra o usuário e a senha." |
 
 O formulário (`loginForm`) lê `/api/systems/<id>/login` e mostra os campos com os nomes que o site usa. Com algo já guardado, um campo em branco mantém o valor, e o texto dentro do campo diz isso. Quando a tela do site mudou ou a senha não abre mais, não há o que manter, e o texto não aparece. Se o site está pedindo login naquele momento, guardar já faz a tentativa. **Agora não** vale só para aquela abertura e só nesta página (`declined`). A oferta volta no próximo login.
 

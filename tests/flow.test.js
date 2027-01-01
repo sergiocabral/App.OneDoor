@@ -67,6 +67,8 @@ const leave = async (server, id) => {
 const attempts = (server) => server.fake().filter((e) => e.signin).map((e) => e.signin);
 // O site esquece o login, como quando a sessão vence ou o celular desconecta o aparelho.
 const forgotten = (server, system) => fs.writeFileSync(path.join(server.data, 'profiles', String(system.id), 'fake.json'), JSON.stringify({ inside: false }));
+// O que o site lembra de uma abertura para a outra. "stuck": ele esqueceu o usuário e a senha, e o botão dele não basta mais.
+const site = (server, system, memory) => fs.writeFileSync(path.join(server.data, 'profiles', String(system.id), 'fake.json'), JSON.stringify(memory));
 const settings = (mail, extra = {}) => ({ to: 'ana@escola.test, bia@escola.test', host: '127.0.0.1', port: mail.port, user: mail.user, password: mail.password, address: 'https://portas.escola.test', ...extra });
 
 test('page, version and cadastro', async () => {
@@ -658,7 +660,8 @@ test('an AI that finds the login down is told, and one e-mail leaves per fall', 
     const saved = ok(await server.web('POST', '/api/settings', settings(mail, { password: 'senha-errada' }))).settings;
     assert.deepEqual([saved.password, saved.host, saved.ready, saved.address], [true, '127.0.0.1', true, 'https://portas.escola.test/']);
     const refusedCheck = await server.api('POST', '/api/settings/check', {});
-    assert.deepEqual([refusedCheck.status, refusedCheck.body.error, refusedCheck.body.reason], [502, 'mail_failed', 'auth']);
+    // O motivo precisa chegar a quem está atrás de um proxy, que troca as respostas 502 e 504 pela página de erro dele.
+    assert.deepEqual([refusedCheck.status, refusedCheck.body.error, refusedCheck.body.reason], [409, 'mail_failed', 'auth']);
     end = await ended(server, (await aiOpen(server, system)).id);
     assert.deepEqual([end.result, end.mail, mail.messages.length], ['login_required', 'failed', 0]);
 
@@ -1447,6 +1450,163 @@ test('a code after the saved password is typed by a person, and the password sta
   } finally {
     view.close();
     await server.stop();
+  }
+});
+
+test('a doubt about the saved password ends by itself only when the system opens signed in and nobody typed a password', async () => {
+  const server = await boot();
+  const view = server.viewer();
+  try {
+    await view.ready();
+    view.watch();
+    const system = await server.add({ name: 'Escola', url: 'https://keeps.test/' });
+    const paused = async () => (await server.system('Escola')).login.paused;
+    await teach(server, system, view, 'codigo');
+
+    // A senha foi digitada e o site mostrou uma tela desconhecida. A One Door para de entrar sozinha, e o log diz que tipo de
+    // tela veio depois, sem nada do site.
+    const doubt = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([doubt.signin, await paused()], ['unsure', 'unsure']);
+    assert.match(server.logs(), /saved login of Escola: unsure \(then came another address, 1 kind\(s\) of field, none that hides the text\)/);
+    await leave(server, doubt.id);
+
+    // Na abertura seguinte o sistema já está dentro, e ninguém digitou senha desde então: o site tinha aceitado.
+    site(server, system, { inside: true });
+    const proof = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([proof.verdict, proof.signin, await paused()], ['inside', null, null]);
+    assert.match(server.logs(), /saved login of Escola: the system opened signed in, so the site had taken it/);
+    // A tela que esta abertura encontrou não é a de login: para dizer onde um clique foi dado, só vale a guardada do sistema.
+    assert.deepEqual(server.fake().findLast((e) => 'recorded' in e), { recorded: [5] });
+    await leave(server, proof.id);
+
+    // Outra dúvida, e desta vez alguém digita uma senha pela tela. Já não dá para saber qual das duas o site aceitou: abrir
+    // dentro não prova mais nada, e a senha guardada espera uma pessoa.
+    forgotten(server, system);
+    const again = await ready(server, (await open(server, system)).id);
+    assert.equal(await paused(), 'unsure');
+    view.type('password');
+    await until(async () => (await paused()) === 'retyped', 5000, 'the saved password to wait for a person');
+    assert.match(server.logs(), /saved login of Escola: somebody typed a password while it was in doubt/);
+    // Nem a entrada confirmada logo depois, sem que se veja como foi, diz que a guardada está certa.
+    view.type('login');
+    await server.opening((o) => o && o.note && o.note.code === 'back_in', 6000, 'the login to be noticed');
+    await sleep(300);
+    assert.equal(await paused(), 'retyped');
+    await leave(server, again.id);
+    const kept = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([kept.verdict, await paused()], ['inside', 'retyped']);
+    await leave(server, kept.id);
+    assert.equal(ok(await server.web('POST', `/api/systems/${system.id}/login/resume`, {})).login.paused, null, 'a person decides');
+
+    // A senha que o site recusou também não volta por abrir dentro.
+    ok(await server.web('POST', `/api/systems/${system.id}/login`, { values: { f2: 'errada' } }));
+    forgotten(server, system);
+    const refused = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([refused.signin, await paused()], ['refused', 'refused']);
+    await leave(server, refused.id);
+    site(server, system, { inside: true });
+    const still = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([still.verdict, await paused()], ['inside', 'refused']);
+  } finally {
+    view.close();
+    await server.stop();
+  }
+});
+
+test('a saved login that no longer fits the screen gives way to what somebody did to get in, even when it was one click', async () => {
+  const mail = await startMail();
+  const server = await boot();
+  const view = server.viewer();
+  try {
+    await view.ready();
+    view.watch();
+    ok(await server.web('POST', '/api/settings', settings(mail)));
+    const system = await server.add({ name: 'Ponto', url: 'https://keeps.test/' });
+    const login = async () => ok(await server.web('GET', `/api/systems/${system.id}/login`)).login;
+
+    // O usuário e a senha estão guardados com passos que não servem para a tela de agora: a tentativa não acha onde digitar.
+    await teach(server, system, view, 'muda');
+    const lost = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([lost.verdict, lost.signin, lost.note.code, (await login()).paused], ['outside', 'changed', 'login_lost', null]);
+    // A pessoa entra só com o botão do site, que lembra o usuário e a senha. Antes disso nada era aprendido aqui, e cada
+    // abertura pedia login de novo, sem fim. Agora o clique toma o lugar dos passos que falharam, e ela fica sabendo.
+    view.type('press');
+    await until(() => server.fake().some((e) => e.input && e.input.text === 'press'), 5000, 'the click on the site');
+    const taught = ok(await server.web('POST', `/api/openings/${lost.id}/signed-in`, {})).opening;
+    assert.deepEqual([taught.verdict, taught.note.code, taught.learned], ['inside', 'learned_alone', false]);
+    assert.deepEqual(server.fake().findLast((e) => 'recorded' in e), { recorded: [5, 5] }, 'the screen the opening found and the one the system knew go along with the question');
+    const now = await login();
+    assert.deepEqual([now.can, now.click, now.fields, now.saved, now.paused], [true, true, [], true, null]);
+    assert.deepEqual((await server.system('Ponto')).login, { can: true, why: null, click: true, saved: true, paused: null });
+    assert.match(server.logs(), /saved login of Ponto: the button of the site is enough from now on/);
+    await leave(server, lost.id);
+
+    // Dali em diante ela entra sozinha, para uma pessoa e para uma IA, e ninguém é avisado.
+    forgotten(server, system);
+    const alone = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([alone.verdict, alone.signin, alone.note.code, alone.note.detail], ['inside', 'entered', 'signed_alone', 'click']);
+    assert.deepEqual(server.fake().findLast((e) => e.signin), { signin: {}, steps: 1, home: false });
+    await leave(server, alone.id);
+    forgotten(server, system);
+    const ai = await settled(server, (await aiOpen(server, system)).id);
+    assert.deepEqual([ai.verdict, ai.signin, ai.mail, mail.messages.length], ['inside', 'entered', null, 0]);
+    ok(await server.api('POST', `/api/openings/${ai.id}/close`, {}));
+    await closed(server);
+
+    // O site esqueceu o usuário e a senha, e o botão dele não basta mais. É um clique por queda, como com a senha digitada:
+    // a entrada para, e o aviso diz o que houve.
+    site(server, system, { inside: false, stuck: true });
+    let end = await ended(server, (await aiOpen(server, system)).id);
+    assert.deepEqual([end.result, end.signin, end.mail, (await login()).paused], ['login_required', 'changed', 'sent', 'changed']);
+    assert.match(mail.messages[0].text, /\nA One Door não conseguiu entrar pelo botão do site, como das outras vezes\.\n/);
+    assert.match(mail.messages[0].text, /\n4\. Se a página oferecer, aceite que a One Door entre sozinha de novo\.\n/);
+    const clicks = attempts(server).length;
+    end = await ended(server, (await aiOpen(server, system)).id);
+    assert.deepEqual([end.signin, end.mail, attempts(server).length], ['paused', 'already_sent', clicks]);
+
+    // A pessoa entra digitando. Só o clique estava guardado: falta informar o usuário e a senha, e a página oferece.
+    const person = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([person.signin, person.note.code], ['paused', 'login_lost']);
+    view.type('enter');
+    await server.opening((o) => o && o.learned, 6000, 'the offer');
+    const typed = await login();
+    assert.deepEqual([typed.can, typed.click, typed.saved, typed.fields.map((f) => f.label)], [true, undefined, false, ['Usuário', 'Senha']]);
+    await leave(server, person.id);
+
+    // Quando não se vê como alguém entrou, os passos que falharam continuam lá. Quem está vendo fica sabendo que a próxima
+    // abertura vai pedir login de novo, e o aviso não some ao confirmar.
+    const other = await server.add({ name: 'Folha', url: 'https://keeps.test/' });
+    await teach(server, other, view, 'muda');
+    const blind = await ready(server, (await open(server, other)).id);
+    assert.equal(blind.signin, 'changed');
+    view.type('login');
+    const told = await server.opening((o) => o && o.note && o.note.code === 'not_learned', 6000, 'the warning');
+    assert.deepEqual([told.verdict, (await server.system('Folha')).login], ['inside', { can: true, why: null, saved: true, paused: null }]);
+    const up = await server.command(['up', String(blind.id)]);
+    assert.deepEqual([up.code, JSON.parse(up.out).verdict, /did not see how the sign-in went/.test(JSON.parse(up.out).hint)], [0, 'inside', true]);
+    assert.equal((await server.state()).opening.note.code, 'not_learned');
+    await leave(server, blind.id);
+
+    // Sem nada guardado, o clique aprendido é só uma oferta: a One Door não passa a clicar sem que alguém decida. Aceitar não
+    // pede valor nenhum.
+    const fresh = await server.add({ name: 'Agenda', url: 'https://asks.test/' });
+    const id = (await open(server, fresh)).id;
+    await ready(server, id);
+    view.type('press');
+    await sleep(150);
+    assert.equal(ok(await server.web('POST', `/api/openings/${id}/signed-in`, {})).opening.note.code, 'asked_again');
+    const noted = ok(await server.web('POST', `/api/openings/${id}/confirm`, { inside: false, always: true })).opening;
+    assert.deepEqual([noted.learned, (await server.system('Agenda')).login], [true, { can: true, why: null, click: true, saved: false, paused: null }]);
+    const before = attempts(server).length;
+    const armed = await server.command(['login', String(fresh.id), '--stdin']);
+    assert.deepEqual([armed.code, JSON.parse(armed.out).login.saved, attempts(server).length], [0, true, before]);
+    ok(await server.web('POST', `/api/openings/${id}/signin`, {}));
+    const inside = await ready(server, id);
+    assert.deepEqual([inside.signin, inside.verdict, inside.note.detail], ['entered', 'inside', 'click']);
+  } finally {
+    view.close();
+    await server.stop();
+    await mail.close();
   }
 });
 

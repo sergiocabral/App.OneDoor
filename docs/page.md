@@ -24,13 +24,20 @@ Um login guardado vence de tempos em tempos. Com o usuário e a senha guardados,
 
 O login também pode cair com o sistema aberto. Para uma IA, a One Door entra de novo e o trabalho continua. Para você, ela só avisa e oferece **Usar a senha guardada**, porque você pode ter saído de propósito.
 
+**Um site que já lembra o usuário e a senha.** Alguns sites trazem os dois preenchidos e só esperam o clique no botão de entrar. Entre por esse botão e clique em **Já entrei**: a página oferece **Entrar sozinha**, e daí em diante a One Door clica por você. Nada é guardado aqui, porque o usuário e a senha ficam com o site.
+
 É uma tentativa por queda. Se o site recusar, a One Door para, diz o motivo e espera alguém trocar a senha: insistir bloquearia a conta em muitos sites. **Trocar a senha**, **Apagar a senha** e **Tentar na próxima abertura** ficam em **Configurar**.
+
+**Quando ela fica em dúvida.** Depois da senha, o site pode mostrar uma tela que a One Door não conhece, como um pedido de código. Sem saber se ele aceitou, ela também para. Essa dúvida sai sozinha: se o sistema abrir já dentro da próxima vez, o site tinha aceitado, e ela volta a entrar sem ajuda. Se nesse meio-tempo alguém digitou uma senha pela tela, ela espera você: **Tentar na próxima abertura** se a senha continua a mesma, **Trocar a senha** se mudou.
+
+**Quando a tela de entrada muda.** Se o que está guardado não serve para a tela que o site mostra, a One Door não digita nada e pede que você entre pela tela e clique em **Já entrei**. Ela aprende com o que você fez. Se os campos são os mesmos, volta a entrar sozinha sem pedir a senha de novo, e a página diz isso. Se ela não conseguiu ver como você entrou, a página também avisa: da próxima vez, entre digitando o usuário e a senha.
 
 O usuário e a senha ficam cifrados na pasta de dados da One Door. Nenhuma tela, comando ou aviso os mostra de novo, e eles só são digitados no endereço em que o login foi feito.
 
 | Como o site pede login | O que a One Door faz |
 | --- | --- |
 | Usuário e senha, em uma ou em duas telas | Entra sozinha |
+| Já lembra o usuário e a senha, e só espera o clique no botão de entrar | Clica sozinha, se você aceitar |
 | Usuário e senha, depois um código | Digita os dois e deixa o código com você |
 | QR, ou só um código por e-mail | Não há o que guardar: quem entra é uma pessoa |
 | Código ou conferência de robô na mesma tela da senha, ou teclado desenhado na tela | Não consegue repetir, e a página explica |
@@ -50,10 +57,10 @@ O que vem depois da senha não é repetido: um código ou a escolha de uma unida
 | Conectado | Na última abertura a tela era a de dentro |
 | Precisa de login | Na última abertura o site pediu login |
 | Pede login toda vez | O site não guarda a sessão entre aberturas. A One Door reconhece quando você entrou, mas é preciso entrar a cada abertura |
-| Entra sozinha | O mesmo tipo de site, com usuário e senha guardados |
+| Entra sozinha | O mesmo tipo de site, quando a One Door entra nele sem ajuda |
 | Aberto agora | É o sistema na tela compartilhada |
 
-Ao lado do nome, a marca **Entra sozinha** mostra que há usuário e senha guardados. **Senha recusada** e **Senha parada** pedem a sua atenção: a última tentativa falhou, e **Configurar** diz por quê.
+Ao lado do nome, a marca **Entra sozinha** mostra que a One Door entra sem ajuda quando o site pede login. **Não entra sozinha** e **Senha recusada** pedem a sua atenção: a última entrada falhou ou ficou em dúvida, e ela parou de tentar. O sistema continua abrindo, e quem entra é você. **Configurar** diz o que houve e o que fazer.
 
 A queda de um login só aparece no próximo uso. Não há conferência periódica.
 
@@ -121,5 +128,6 @@ Em **Configurar**, **Esquecer login** apaga também o resto daquele sistema.
 - **Um link não faz nada.** Endereços como `whatsapp://` e `mailto:` abrem um programa instalado, e a tela mostra só o navegador. A página avisa quando o site tenta.
 - **O sistema sempre abre na tela de login, mesmo logo depois de entrar.** Alguns sites mostram a entrada naquele endereço até a quem já entrou. Entre, vá a uma página de dentro, veja o endereço dela no alto da tela e ponha-o em **Configurar**, no lugar do atual. O login guardado continua.
 - **A One Door não reconhece que o login caiu.** Ela precisa da tela de login guardada, o que acontece no primeiro **Já entrei**. Sem ela, fica em dúvida, e quem está usando decide.
+- **"Você está dentro, mas não vi como entrou."** A One Door não conseguiu usar o que tinha guardado na tela de login deste site, e também não viu o que você fez para entrar. Isso acontece, por exemplo, quando alguém entra antes de a tela terminar de aparecer. Na próxima abertura, espere a tela de login, entre digitando o usuário e a senha e clique em **Já entrei**.
 - **Uma IA que sai de um sistema com senha guardada é levada de volta para dentro.** Sair e o login cair são a mesma tela.
 - **Celular em pé.** A tela do sistema tem 1366 pontos de largura e aparece pequena. Aproxime com dois dedos ou vire o aparelho.

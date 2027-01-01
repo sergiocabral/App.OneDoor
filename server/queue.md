@@ -12,7 +12,7 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 | `starting` | A vez chegou, e o navegador está subindo |
 | `open` | Navegador no ar, tela disponível |
 | `testing` | Teste do **Já entrei**: o navegador fechou e está abrindo de novo |
-| `signing` | A One Door está entrando com o usuário e a senha guardados. Ninguém digita nem clica até terminar |
+| `signing` | A One Door está entrando com o usuário e a senha guardados, ou pelo botão do site que já lembra deles. Ninguém digita nem clica até terminar |
 | `closing` | Fechando |
 | `closed` | Terminada. O motivo fica em `result` |
 
@@ -45,8 +45,8 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 | `dialog` | Aviso do site esperando resposta: `{ id, kind, message, value }` |
 | `downloads` | Os arquivos que o site baixou nesta abertura, até os 50 mais recentes: `{ id, name, state, size }` |
 | `asked` | O site pediu um arquivo e ainda espera |
-| `signin` | Como terminou a tentativa com o usuário e a senha guardados. `null` se não houve |
-| `learned` | Alguém entrou com senha nesta abertura, deu certo, e dá para guardar o usuário e a senha |
+| `signin` | Como terminou a tentativa de entrar sozinha. `null` se não houve |
+| `learned` | Alguém entrou nesta abertura, deu certo, e a One Door viu como: dá para guardar o usuário e a senha ou, em um site que já lembra deles, aceitar que ela entre pelo botão |
 | `mail` | O que houve com o aviso de login caído: `sent`, `already_sent`, `off`, `not_configured` ou `failed`. `null` se o login não caiu, ou se quem abriu foi uma pessoa |
 | `closesIn` | Segundos até fechar por falta de uso. Só aparece depois do aviso |
 | `position` | Lugar na fila, só em `queued` |
@@ -66,9 +66,9 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 1. A saída para a internet do sistema é lida do banco e vale até o fim da abertura. Se há uma, a fila [pergunta a ela](./exits.md) se chega ao site. Se não chega, a abertura termina com `exit_down`.
 2. O processo da abertura é iniciado com o perfil do sistema. O banco registra o início.
 3. A fila pede `settle`: o processo espera a página parar de mudar e devolve a leitura da tela. Essa primeira leitura fica guardada em `before`.
-4. A leitura é comparada com as telas guardadas (`read`). Se o veredito é `unsure` e o sistema tem uma tela de login guardada, a tela é lida mais uma vez depois que o site termina os pedidos de rede (`steady`). Alguns sites mostram uma página de passagem quando percebem que a sessão acabou, e só depois a de login.
-5. Se a leitura já é a de dentro, a fila pergunta ao processo se alguém entrou enquanto o site carregava: esse login também vale para guardar a senha.
-6. Se o veredito é `outside` e há usuário e senha guardados, a One Door entra (`enter`), como descrito em **Entrar sozinha**.
+4. A leitura é comparada com as telas guardadas (`read`). Se o veredito é `unsure` e o sistema tem uma tela de login guardada, a tela é lida mais uma vez depois que o site termina os pedidos de rede (`steady`). Alguns sites mostram uma página de passagem quando percebem que a sessão acabou, e só depois a de login. A fila anota se a tela encontrada é a de login (`atLogin`): o veredito é `outside` ou, em um sistema que ainda não tem tela de login guardada, ninguém mexeu antes de a leitura terminar.
+5. Se a leitura já é a de dentro, a fila pergunta ao processo se alguém entrou enquanto o site carregava: esse login também vale para guardar a senha. Se ninguém mexeu, o sistema abriu já dentro, e uma senha guardada que tinha ficado em dúvida foi aceita pelo site: a pausa dela sai (`settled`, nos [logins](./logins.md)).
+6. Se o veredito é `outside` e há um login guardado, a One Door entra (`enter`), como descrito em **Entrar sozinha**.
 7. Na abertura de uma IA, se o veredito continua `outside`, o destino é decidido antes de a IA receber a resposta, como descrito mais abaixo, em **Login caído encontrado por uma IA**. Até lá, o veredito sai como `null`. Assim ela não começa a usar uma tela que vai fechar.
 
 ## O que a leitura decide (`read`)
@@ -88,18 +88,20 @@ Depois de `load_failed`, se o processo avisar que uma carga deu certo (`loaded`)
 
 ## Entrar sozinha (`enter`)
 
-Com a tela de login à vista e usuário e senha guardados, a abertura passa a `signing` e o processo faz [uma tentativa](./signin.md). Vale para pessoa e para IA. Cada tentativa termina em um destes valores de `signin`:
+Com a tela de login à vista e um login guardado, a abertura passa a `signing` e o processo faz [uma tentativa](./signin.md). Vale para pessoa e para IA. Cada tentativa termina em um destes valores de `signin`:
 
 | `signin` | O que houve | O que a fila faz |
 | --- | --- | --- |
-| `entered` | Entrou | Sistema `connected`, aviso `signed_alone` |
+| `entered` | Entrou | Sistema `connected`, aviso `signed_alone`. O `detail` do aviso é `click` quando bastou o botão do site |
 | `refused` | O site não aceitou | Veredito `outside`, aviso `login_lost`, pausa |
-| `changed` | A tela de entrada mudou | Mantém o veredito da tela em que parou. Pausa só se a senha chegou a ser digitada |
-| `unsure` | A senha foi digitada e veio uma tela desconhecida | Veredito `unsure`, aviso `login_maybe`, pausa |
+| `changed` | Os passos guardados não servem para a tela que o site mostrou | Mantém o veredito da tela em que parou. Pausa só se a senha chegou a ser apresentada |
+| `unsure` | A senha foi apresentada e veio uma tela desconhecida | Veredito `unsure`, aviso `login_maybe`, pausa |
 | `secret` | A senha guardada não abre mais | Veredito `outside`, aviso `login_lost`, pausa |
 | `paused` | Não houve tentativa: a anterior falhou, e ninguém agiu desde então | Segue como sistema sem senha guardada |
 
-Uma sessão que o próprio site retomou, sem nada ser digitado, não é entrada: `signin` volta a `null` e a abertura é comum.
+**Apresentar a senha** é digitá-la no campo ou, em um site que já lembra o usuário e a senha, clicar no botão de entrar dele. Nos dois casos o site recebe uma senha para conferir, e a conta é a mesma: uma vez por queda. A abertura guarda em `typed` se isso aconteceu.
+
+Uma sessão que o próprio site retomou, sem nada ser apresentado, não é entrada: `signin` volta a `null` e a abertura é comum.
 
 | Quando a tentativa acontece | Observação |
 | --- | --- |
@@ -110,7 +112,23 @@ Uma sessão que o próprio site retomou, sem nada ser digitado, não é entrada:
 
 **Sem tentativa, a tela é lida de novo.** Quando a leitura é `outside` na abertura de uma IA e não há senha para tentar, a fila espera o site terminar os pedidos de rede (`steady`) antes de concluir que o login caiu. Há sites que mostram a tela de login enquanto retomam a sessão.
 
-**De onde vêm os passos.** O processo observa como alguém entra. Quando o login é confirmado, em qualquer dos caminhos abaixo, `proven` pergunta o que ele viu e entrega aos [logins](./logins.md). Se foi a senha guardada que entrou, com a ajuda de alguém que digitou o código em seguida, a pausa sai.
+## O que um login confirmado ensina (`proven`)
+
+O processo observa como alguém entra. Quando o login é confirmado, em qualquer dos caminhos abaixo, `proven` pergunta o que ele viu (`recall`) e entrega aos [logins](./logins.md), que decidem o que fazer com o que já estava guardado. Se foi a senha guardada que entrou, com a ajuda de alguém que digitou o código em seguida, a pausa sai.
+
+**Um clique só vale em uma tela de login conhecida.** Junto com a pergunta vão as telas de login que a fila conhece: a que a abertura encontrou, quando era a de login (`atLogin`), e as guardadas do sistema. É com elas que o processo separa o clique no botão de entrar de um clique dado já dentro do sistema, como está em [signin.js](./signin.md).
+
+**Os passos que acabaram de falhar dão lugar ao que a pessoa fez** (`stale`). Vale quando, nesta queda, a tentativa terminou em `changed`, `paused` ou `secret` sem a senha ser apresentada: o que está guardado não serviu para a tela, e o jeito como alguém entrou agora vale mais. Sem essa falha, passos guardados com usuário e senha nunca são trocados por um clique.
+
+| O que houve | Aviso | O que quer dizer |
+| --- | --- | --- |
+| Os passos novos entraram, com os valores que já estavam guardados ou só com o botão do site, e não há pausa | `learned_alone` | A próxima abertura já entra sozinha, sem ninguém guardar nada de novo |
+| A tentativa desta queda terminou em `changed`, alguém entrou, e não se viu como | `not_learned` | O que está guardado continua sem servir, e a próxima abertura vai pedir login de novo. A página e o comando dizem o que fazer |
+| Qualquer outro caso | O do caminho que confirmou | Nada a acrescentar |
+
+O aviso fica guardado em `taught` até a próxima queda. Se a pessoa confirmar de novo na mesma abertura, ele é repetido: a segunda confirmação não apaga o que a primeira tinha a dizer.
+
+**Uma senha digitada durante a dúvida.** Quando alguém digita em um campo de senha, o processo avisa (`keyed`), sem dizer o quê. Se a senha guardada do sistema estava em dúvida, ela passa a esperar uma pessoa (`retyped`, nos [logins](./logins.md)): já não dá para saber qual das duas o site aceitou.
 
 ## O login que cai no meio do uso (`follow`)
 
@@ -174,7 +192,7 @@ Uma abertura que já terminou ainda responde com `mail` e `signin` por algum tem
 
 **As telas de login desta abertura** (`entrances`) são duas: a da primeira leitura e aquela em que a senha foi digitada, que o processo lê na primeira letra. Só contam se forem diferentes da tela de dentro (semelhança abaixo de 0,5). Em um site lento, alguém pode entrar antes de a primeira leitura terminar. Ela mostra então o que veio depois do login, e só a outra vale.
 
-Os avisos `saved`, `saved_asks`, `already_in`, `back_in` e `signed_alone` somem sozinhos depois de 8 s.
+Os avisos `saved`, `saved_asks`, `already_in`, `back_in`, `signed_alone` e `learned_alone` somem sozinhos depois de 8 s. O `not_learned` fica: ele pede uma ação.
 
 ## Fechar (`finish` e `close`)
 
@@ -258,7 +276,9 @@ A lista de downloads vem dos eventos `download` do processo, que traz o caminho 
 - **A saída é a do começo da abertura.** Trocá-la em **Configurar** com o sistema aberto só muda a próxima. O teste do **Já entrei** reabre o navegador pela mesma: o site veria dois endereços no mesmo login, e o teste não diria nada sobre ele.
 - **A saída é conferida a cada navegador ligado,** também no teste do **Já entrei**. Depois disso, se ela cair, as páginas do site param de carregar, e nenhuma vai por outro caminho.
 - **A tela é da tentativa enquanto ela dura.** Em `signing`, teclado, mouse e comandos são recusados. Um clique no meio mudaria o que está sendo digitado.
-- **Só um login ensina os passos** (`fresh`). Uma senha digitada em uma abertura que já começou dentro é outra coisa, como trocar a própria senha.
+- **Só um login ensina os passos** (`fresh`). Uma senha digitada em uma abertura que já começou dentro é outra coisa, como trocar a própria senha. O mesmo vale para um botão clicado lá dentro.
+- **Abrir já dentro só prova alguma coisa se ninguém mexeu.** A dúvida sobre a senha guardada sai quando a primeira leitura é a de dentro e ninguém tocou na tela antes dela. Quem entrou mais rápido que a leitura pode ter digitado outra senha, e esse caso não prova nada.
+- **Quem clica antes da primeira leitura não ensina o clique em um sistema novo.** Sem tela de login guardada, a fila só aceita como tela de login a que encontrou sem ninguém mexer. Na abertura seguinte o clique vale, se a tela de login ficou guardada ou se a pessoa esperou a tela aparecer.
 - **Quem diz que o site pede login toda vez já pode guardar a senha.** O que se viu do login vale na hora, e ninguém precisa entrar à mão de novo.
 - **O que o navegador anterior mostrava é apagado antes de ligar o novo.** Um site pode abrir com um aviso enquanto o navegador ainda está subindo, e ele não pode se perder: sem ele, ninguém consegue responder, e a página fica parada.
 - **Durante o teste, o navegador antigo fecha de propósito.** `restarting` impede que essa saída conte como queda. Ele é desligado logo depois de o antigo parar: se o novo morrer, a abertura termina como em qualquer outra hora.

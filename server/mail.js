@@ -26,8 +26,15 @@ const SIGNIN = {
   refused: 'O site não aceitou o usuário e a senha guardados. A One Door só volta a tentar quando alguém guardar outros.',
   changed: 'A tela de entrada do site mudou, e a One Door não conseguiu usar o usuário e a senha guardados.',
   unsure: 'A One Door digitou o usuário e a senha guardados, e o site mostrou uma tela que ela não conhece. Pode ser um pedido de código.',
-  paused: 'O usuário e a senha guardados estão parados desde a última vez que falharam.',
+  paused: 'A One Door não está entrando sozinha neste sistema desde a última vez que a entrada falhou.',
   secret: 'A senha guardada não abre mais nesta máquina.',
+};
+// E quando o que ela faz para entrar é só clicar no botão do site, que lembra o usuário e a senha.
+const SIGNIN_CLICK = {
+  refused: 'A One Door clicou no botão de entrar do site, e ele não aceitou o usuário e a senha que lembrava.',
+  changed: 'A One Door não conseguiu entrar pelo botão do site, como das outras vezes.',
+  unsure: 'A One Door clicou no botão de entrar do site, e ele mostrou uma tela que ela não conhece.',
+  paused: SIGNIN.paused,
 };
 
 function addresses(raw) {
@@ -218,8 +225,9 @@ function createMailer({ store, secrets, log = () => {}, load = () => require('no
   }
 
   // O aviso de login caído. Quem decide se ele sai (um por queda) é quem chama. "signin" diz por que o usuário e a senha
-  // guardados não resolveram.
-  async function fallen(system, { reason, signin } = {}) {
+  // guardados não resolveram, e "click", que entrar ali era só clicar no botão do site.
+  async function fallen(system, { reason, signin, click } = {}) {
+    const why = (click ? SIGNIN_CLICK : SIGNIN)[signin] || null;
     // O aviso é opcional: com a lista em branco ele está desligado, haja ou não por onde enviar.
     if (!settings().to.length) throw new Refusal('no_recipients');
     const address = store.setting('address', '');
@@ -227,14 +235,14 @@ function createMailer({ store, secrets, log = () => {}, load = () => require('no
       subject: `One Door: ${system.name} precisa de login`,
       text: [
         `O sistema "${system.name}" pediu login quando uma IA tentou usar, em ${when(Date.now())}.`,
-        SIGNIN[signin] || null,
+        why,
         reason ? `O que a IA anotou: ${String(reason).replace(/\s+/g, ' ').trim().slice(0, 300)}` : null,
         '',
         'Para entrar de novo:',
         `1. Abra ${address || 'a página da One Door'}`,
         `2. Clique em Abrir no sistema "${system.name}".`,
         '3. Entre do jeito que o site pedir e clique em Já entrei.',
-        SIGNIN[signin] ? '4. Se a página oferecer, guarde o usuário e a senha de novo.' : null,
+        why ? (click ? '4. Se a página oferecer, aceite que a One Door entre sozinha de novo.' : '4. Se a página oferecer, guarde o usuário e a senha de novo.') : null,
         '',
         'Enquanto isso, as IAs não conseguem usar este sistema. Este aviso sai uma vez por queda.',
       ]

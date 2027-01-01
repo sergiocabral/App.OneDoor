@@ -76,11 +76,11 @@ As regras do nome e do endereço estão no [manual do banco](./store.md).
 | Método e caminho | O que faz |
 | --- | --- |
 | `GET /api/systems/:id/login` | Se dá para guardar, os campos a preencher, se há algo guardado e se a entrada automática parou. Os valores nunca vêm |
-| `POST /api/systems/:id/login` | Guarda: `values`, com um valor por campo. Campo em branco mantém o que estava guardado |
+| `POST /api/systems/:id/login` | Guarda: `values`, com um valor por campo. Campo em branco mantém o que estava guardado. Quando entrar é só clicar no botão de um site que lembra o usuário e a senha, não há campo: `values` vai vazio, e guardar é aceitar que a One Door clique |
 | `POST /api/systems/:id/login/forget` | Apaga o usuário e a senha. O sistema continua conectado, se estava |
 | `POST /api/systems/:id/login/resume` | Tira a pausa: a próxima abertura que precisar volta a tentar |
 
-As respostas trazem `login`, no formato do [manual dos logins](./logins.md). Em `state`, cada sistema leva um resumo: `can`, `why`, `saved` e `paused`.
+As respostas trazem `login`, no formato do [manual dos logins](./logins.md). Em `state`, cada sistema leva um resumo: `can`, `why`, `saved` e `paused`, mais `click` quando entrar é só clicar no botão do site.
 
 ### Configurações
 
@@ -155,15 +155,17 @@ O corpo é um objeto JSON de até 65.536 bytes, ou 524.288 em `act`, para caber 
 | `not_ready` | 409 | Ação em uma abertura que não está em `open`. A resposta traz o estado em `state` |
 | `ambiguous` | 409 | Busca por tipo e nome com mais de um resultado |
 | `dialog_open` | 409 | O site está com um aviso aberto. A resposta traz o aviso em `dialog` |
+| `mail_failed` | 409 | O e-mail não saiu. A resposta traz o motivo em `reason` e, quando o servidor de envio respondeu, a primeira linha da resposta em `detail` |
 | `opening_closed` | 410 | A abertura já terminou. A resposta traz como, em `result` |
 | `too_large` | 413 | Corpo grande demais, ou arquivo que passa do teto da abertura (com `limitMb`) |
-| `mail_failed` | 502 | O e-mail não saiu. A resposta traz o motivo em `reason` |
 | `disk_full` | 507 | Receber o arquivo deixaria menos de 1 GiB livre no disco |
 | `bad_origin` | 403 | Pedido da página vindo de outra origem |
 | `unknown_host` | 421 | Pedido feito com um nome que a One Door não conhece. Em `/`, a resposta é um texto que ensina a liberá-lo |
 | `bad_request`, `unknown_command` | 400 | Corpo que não é objeto JSON, envio interrompido no meio, `cmd` fora da lista |
 | Recusas do cadastro, das saídas, das anotações, das configurações, do usuário e senha e do processo da abertura | 400 | `name_required`, `note_too_long`, `address_invalid`, `login_password_required`, `ref_not_found`, `driver_timeout` e os demais códigos |
 | `internal` | 500 | Falha inesperada. O log ganha `request failed: …` |
+
+Nenhuma recusa responde com 502 nem com 504. Um proxy na frente da página costuma trocar essas duas respostas pela página de erro dele, e o motivo, que vem no corpo, se perderia: quem testa o e-mail veria "fora do ar" em vez de "senha recusada". Um teste de `tests/unit.test.js` confere a lista do código e esta tabela.
 
 Toda recusa tem código em minúsculas. Uma recusa que vem do processo da abertura traz também `detail`, uma frase curta com o motivo, de até 400 caracteres. Um erro com código do Node ou do SQLite, como `EACCES` ou `ERR_SQLITE_ERROR`, não é recusa: quem pediu recebe só `internal`, e o código vai para o log entre colchetes.
 

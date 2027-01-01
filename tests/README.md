@@ -12,10 +12,10 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 
 | Grupo | Testes | O que usa |
 | --- | --- | --- |
-| `unit` | 36 | Só o Node, sem navegador |
-| `flow` | 38 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
-| `browser` | 33 | O servidor e o Chromium, contra os sites de mentira |
-| `journey` | 9 | O mesmo, mais um Chromium que abre a página da One Door |
+| `unit` | 39 | Só o Node, sem navegador |
+| `flow` | 40 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
+| `browser` | 35 | O servidor e o Chromium, contra os sites de mentira |
+| `journey` | 11 | O mesmo, mais um Chromium que abre a página da One Door |
 | `start` | 6 | O programa inteiro, ligado, desligado e removido pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
 
@@ -65,7 +65,8 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - Um segredo só abre com a mesma chave e o mesmo nome, e cada cifragem dá um resultado diferente. A chave nasce na primeira senha, fechada para as outras contas, e nunca é trocada. Uma chave estragada ou que falta vira recusa, e não uma chave nova.
 - As configurações do e-mail são conferidas antes de gravar. A senha fica cifrada no banco e não aparece em nenhuma resposta. Fora da própria máquina, a conexão com o servidor de envio é sempre cifrada.
 - A senha guardada não segue para outro servidor nem para outro usuário: a troca sem a senha é recusada e nada muda.
-- O aviso de login caído diz qual sistema, quando e como entrar de novo. Um envio que falha vira um motivo que a página sabe explicar, sem nada da senha no log.
+- O aviso de login caído diz qual sistema, quando e como entrar de novo. Quando entrar era só clicar no botão do site, ele não fala em senha guardada. Um envio que falha vira um motivo que a página sabe explicar, sem nada da senha no log.
+- Nenhuma recusa responde com 502 nem com 504, no código e na tabela do [manual do servidor](../server/main.md): um proxy na frente da página trocaria a resposta pela página de erro dele.
 - A leitura da página é cortada em linha inteira, por galho, por profundidade ou por texto, sem mexer nas referências.
 - Os ícones feitos com letras de uma fonte própria saem da leitura. O elemento fica, com a referência, e só some a linha de texto que não tinha mais nada.
 - Um envio que o site recusou é contado uma vez por minuto para cada endereço, só com o nome dele e o código. Consultas, respostas em JSON, outros sites e conexões que caíram não contam.
@@ -78,6 +79,8 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - O que uma pessoa fez para entrar vira passos: 18 sequências, com erro e nova tentativa, duas telas, opções marcadas, cliques até o formulário, o olho da senha, busca antes do login, troca de senha, código junto, teclado desenhado e conferência de robô.
 - Os campos do formulário têm o nome que o site usa. Um valor em branco mantém o guardado, e uma senha nunca passa sozinha para outro endereço nem para outros campos.
 - O usuário e a senha ficam cifrados, amarrados aos passos com que foram guardados. Uma senha que falhou não é apresentada de novo, e uma tentativa interrompida ganha mais uma chance só.
+- Em um site que já lembra o usuário e a senha, o clique que fez alguém entrar vira o único passo: 15 sequências, na tela desenhada e no formulário comum. O teclado desenhado continua recusado. Não vale o clique dado fora de uma tela de login conhecida, em um botão que não diz que entra ou que não acertou botão nenhum, nem o de quem também digitou.
+- Esse clique só toma o lugar do usuário e da senha guardados quando eles acabaram de não servir para a tela. Passos novos com os mesmos campos herdam os valores, e uma senha recusada continua recusada. A dúvida sobre a senha sai quando o sistema abre já dentro, e não sai depois de uma recusa nem quando alguém digitou outra senha. O log da dúvida diz que tipo de tela veio depois, sem nada do site.
 
 ## flow
 
@@ -92,7 +95,7 @@ A fila, a API e a tela compartilhada, com o [processo de mentira](./fake-driver.
 - O comando espera a vez na fila, desiste no prazo retirando o pedido, e diz quando o login caiu. Quando ninguém foi avisado por e-mail, a dica pede à IA que conte à pessoa.
 - Enquanto o comando espera um download, a abertura conta como em uso e não fecha pelo prazo. Quando o comando termina, o prazo volta a valer.
 - Os arquivos passam pelo serviço nos dois sentidos: o que o site baixou sai com o nome certo, e o que o site pediu chega a ele. O teto de arquivos vale para o envio anunciado e para o envio em pedaços, e um envio recusado não deixa nada no disco. Só um arquivo recebido nesta abertura pode ser entregue.
-- As configurações pelo comando: quem recebe, o servidor, a conferência sem envio e a mensagem de teste. A senha entra pela entrada padrão, e trocar o servidor ou o usuário sem ela é recusado.
+- As configurações pelo comando: quem recebe, o servidor, a conferência sem envio e a mensagem de teste. A senha entra pela entrada padrão, e trocar o servidor ou o usuário sem ela é recusado. A falha da conferência chega com o motivo, em uma resposta que um proxy não troca.
 - Só a própria página manda pedidos: outra origem é recusada no `POST` e na conexão da tela. Corpo grande demais recebe `too_large`.
 - Um pedido feito com um nome que a One Door não conhece é recusado, na página, na API e na conexão da tela. O nome que está em **Endereço desta página** passa. Só o comando desliga.
 - O primeiro login inteiro: abrir, entrar, **Já entrei**, o teste de fechar e abrir e a confirmação. Da segunda vez, a One Door reconhece sozinha.
@@ -111,6 +114,8 @@ A fila, a API e a tela compartilhada, com o [processo de mentira](./fake-driver.
 - Uma senha recusada sai uma vez. As aberturas seguintes não tentam, o e-mail diz por quê, e só um pedido ou uma senha nova soltam a pausa. Quem entra pela tela depois disso recebe a oferta de guardar a nova.
 - Uma tentativa em que nada foi digitado não gasta nada nem prova nada. Quando a tela do site ganha outro campo, o que estava guardado deixa de valer, e os valores são pedidos de novo.
 - Um código pedido depois da senha fica com a pessoa, e a senha continua valendo. Um site que pede código junto com a senha diz por que não dá para guardar.
+- A dúvida sobre a senha guardada sai sozinha na abertura seguinte que começa dentro, sem ninguém ter digitado senha. Se alguém digitou uma pela tela, a guardada espera uma pessoa, mesmo que o sistema abra dentro depois. Uma senha recusada também não volta assim.
+- O que está guardado e não serve mais para a tela dá lugar ao que alguém fez para entrar, até quando foi só um clique no botão de um site que lembra o usuário e a senha: quem está vendo fica sabendo, e as aberturas seguintes entram sozinhas, para pessoa e para IA. É um clique por queda, e o e-mail diz o que houve quando ele não basta. Quando não se viu como a pessoa entrou, a página e o comando avisam que a próxima abertura vai pedir login de novo. Sem nada guardado, o clique aprendido é só uma oferta.
 - Em um site que pede login a cada abertura, a oferta de guardar vem na mesma hora, e daí em diante a One Door entra sozinha.
 - Um site que mostra a tela de login enquanto retoma a sessão não é dado como caído, nem no teste do **Já entrei**.
 - Quem entra em um site lento antes da primeira leitura também ensina a tela de login e recebe a oferta de guardar a senha.
@@ -156,6 +161,8 @@ A One Door inteira com o Chromium de verdade, contra os [sites de mentira](./sit
 - Uma IA que encontra o login caído no navegador de verdade: o aviso sai com o nome do sistema e, ficando com a tela, ela entra e o sistema volta a conectado.
 - A entrada automática em quatro sites que conferem a senha: um formulário antigo, com os nomes dos campos em outra coluna, uma lista de unidades e uma caixa marcada; uma página montada por código, com campos que mudam de identificador, sessão que demora a voltar, recusa contada em um aviso e uma pergunta no meio; usuário e senha em telas separadas, com o usuário lembrado pelo site; e senha seguida de um código. Em todos, cada tentativa gera um pedido só ao site, e a senha recusada não fica escrita no campo.
 - Um site que pinta a tela em uma imagem só, do jeito antigo e do novo: o login é reconhecido com o mesmo endereço por dentro e por fora, a entrada se repete, e a IA lê e preenche a tela. O site só ouve um campo algum tempo depois do clique, e recebe o texto inteiro. A senha recusada sai uma vez, e não entra em um campo que passou a mostrar o que se digita. A cópia dela que o site guarda na página não aparece na leitura.
+- Um site desenhado que lembra o usuário e a senha, do jeito antigo e do novo: os campos da página nascem vazios, o clique no botão de entrar é aprendido como oferta e, aceito, repetido para pessoa e para IA, uma vez por queda. Quando o site não aceita o que lembrava, a entrada para.
+- Passos guardados para uma tela que o site não mostra mais, com um campo só por vez: a tentativa não digita nada, o clique de quem entra toma o lugar deles, e as aberturas seguintes entram sozinhas. Quando o site esquece o que lembrava, quem entra digitando ensina os campos sem nome, pelo lugar na tela.
 - Os passos gravados não têm nada do que foi digitado. Uma IA que entra lendo a página, por comandos, ensina os mesmos passos que uma pessoa.
 - Um site que derruba o login quando a página recarrega: pelo menu nada cai, um endereço digitado faz a One Door entrar de novo para a IA, que na primeira leitura já recebe a página inteira, e para a pessoa só aparece o aviso.
 - A barra de carregamento que anda segura a leitura da tela e o teste do **Já entrei**. A que faz parte da página não segura. A página de passagem de uma sessão que acabou dá lugar à de login, e a senha guardada entra.
@@ -174,6 +181,8 @@ O percurso de uma pessoa pela página. Um Chromium sem janela abre a página da 
 - **O que apareceria em outra janela, pela página:** colar duas linhas em uma mensagem, colar um texto maior que o limite e ver o aviso, o botão de copiar do site, baixar o PDF que o site imprimiu, o Ctrl+P que imprime o site e não a página da One Door, logo depois de fechar uma janela, os avisos de aplicativo e de campo obrigatório. No celular, um toque abre a lista e outro escolhe, a data entra pelo teclado do aparelho, e duas linhas coladas por esse teclado são uma mensagem só.
 - **Um clique a caminho quando a imagem se move,** com o mouse e com o dedo: uma faixa some e outra surge no instante do clique, e ele cai no ponto do site em que a pessoa mirou. Um clique dado depois usa a posição nova.
 - **Entrar sozinha, pela página:** a oferta depois do **Já entrei**, o formulário com os nomes do site, o login caído que se resolve sozinho, a senha recusada, a troca da senha guardada ali mesmo, **Configurar** com cada situação, e um site que pede login a cada abertura, com alguém que digita antes de a One Door terminar de ler a tela.
+- **Por que ela parou de entrar sozinha, pela página:** a marca **Não entra sozinha** depois de uma dúvida, a explicação e os botões em **Configurar**, a frase da abertura seguinte, a oferta de guardar a senha de agora quando alguém digitou uma pela tela, e a volta com **Tentar na próxima abertura**.
+- **Um site que lembra o login, pela página:** a oferta **Entrar sozinha** sem formulário, a frase de quando a One Door entra pelo botão do site, **Configurar** sem senha para trocar, a recusa, **Parar de entrar sozinha**, e o aviso de que alguém entrou sem que se visse como.
 - **Saídas para a internet, pela página:** sem nenhuma, não há o que escolher. Depois, cadastrar com erro e certo, escolher para um sistema, abrir por ela, mudar o nome, a recusa de excluir a que está em uso, o teste que falha, o sistema que não abre, com o motivo, e voltar ao caminho da máquina.
 - **Fechar, excluir e cair, pela página:** a pergunta antes de fechar com o login pela metade, com as três respostas, os dois cliques para excluir um arquivo e todos, a confirmação no fim, o login que cai com a senha guardada oferecida, e o aviso do envio recusado.
 - **No celular,** os três botões do cabeçalho viram ícones com nome para leitor de tela, e os campos das **Configurações** cabem na largura.

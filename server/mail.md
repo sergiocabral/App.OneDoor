@@ -10,7 +10,7 @@ A One Door manda dois e-mails: o aviso de que um sistema precisa de login, quand
 | `save(dados)` | Confere e grava. Campo que não veio fica como estava |
 | `check()` | Conversa com o servidor de envio e apresenta o usuário e a senha, sem enviar nada |
 | `test(para)` | Envia a mensagem de teste a quem recebe os avisos, ou aos endereços dados |
-| `fallen(sistema, { reason, signin })` | Envia o aviso de login caído. `signin` diz como terminou a tentativa com o usuário e a senha guardados, se houve |
+| `fallen(sistema, { reason, signin, click })` | Envia o aviso de login caído. `signin` diz como terminou a tentativa de entrar sozinha, se houve. `click` diz que entrar ali era só clicar no botão do site, que lembra o usuário e a senha |
 
 ## O que fica guardado
 
@@ -59,7 +59,7 @@ As duas são texto puro, em português.
 
 **Teste.** Assunto `One Door: teste dos avisos`. Diz que os avisos estão chegando, para que serve o endereço e a hora do envio.
 
-**Login caído.** Assunto `One Door: <nome do sistema> precisa de login`. Diz qual sistema pediu login, quando, o que a IA anotou ao marcar (se anotou) e os três passos para entrar de novo: abrir a página, clicar em **Abrir** no sistema, entrar e clicar em **Já entrei**. Se havia usuário e senha guardados, diz por que não resolveram e lembra de guardá-los de novo. Termina avisando que sai um aviso por queda.
+**Login caído.** Assunto `One Door: <nome do sistema> precisa de login`. Diz qual sistema pediu login, quando, o que a IA anotou ao marcar (se anotou) e os três passos para entrar de novo: abrir a página, clicar em **Abrir** no sistema, entrar e clicar em **Já entrei**. Se havia usuário e senha guardados, diz por que não resolveram e lembra de guardá-los de novo. Com `click`, não há senha guardada para citar: o texto fala do botão do site, e o lembrete é aceitar que a One Door entre sozinha de novo. Termina avisando que sai um aviso por queda.
 
 A hora é a da máquina, com o fuso escrito ao lado. O que a IA anotou entra em uma linha só, com até 300 caracteres.
 
