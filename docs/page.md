@@ -8,7 +8,7 @@ A página mostra os sistemas cadastrados e a tela do que estiver aberto. O ender
 
 1. **Adicionar sistema.** Dê um nome e informe o endereço da página de login. O mesmo site pode ser cadastrado várias vezes, com nomes diferentes: cada cadastro tem o próprio navegador guardado. Um WhatsApp Web por número é um exemplo.
 2. **Abrir.** A tela do site aparece na página. Entre do jeito que ele pedir: senha, QR ou código.
-3. **Já entrei.** A One Door fecha o navegador, abre de novo e pergunta se você continua dentro. Com **Estou dentro**, ela guarda como é a tela de fora e a de dentro. É assim que ela reconhece, nas próximas aberturas, se o login caiu.
+3. **Já entrei.** A One Door fecha o navegador, abre de novo e pergunta se você continua dentro. Com **Estou dentro**, ela guarda como é a tela de fora e a de dentro. É assim que ela reconhece, nas próximas aberturas, se o login caiu. Se o site volta sempre para a tela de login, escolha **Este site pede login toda vez**.
 4. **Guardar usuário e senha**, se o site usar os dois. É opcional, e está explicado em **Entrar sozinha**.
 5. **Fechar.** O login continua guardado. Se você começou a entrar e ainda não clicou em **Já entrei**, a página pergunta antes: há sites que perdem o login se fecharem cedo demais. Sem uso por 10 minutos, o sistema fecha sozinho, com um aviso antes e o botão **Mais tempo**.
 

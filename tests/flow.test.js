@@ -364,6 +364,16 @@ test('a site that looks the same inside and outside stays in doubt', async () =>
     assert.equal(again.verdict, 'unsure');
     assert.equal(again.note, null);
     assert.equal((await server.system('Portal')).state, 'connected');
+    // Mesmo em dúvida, quem sabe que o site pede login toda vez pode dizer isso e já guardar a senha.
+    const view = server.viewer();
+    await view.ready();
+    view.watch();
+    view.type('enter');
+    await sleep(200);
+    assert.equal(ok(await server.web('POST', `/api/openings/${again.id}/signed-in`, {})).opening.note.code, 'confirm');
+    const noted = ok(await server.web('POST', `/api/openings/${again.id}/confirm`, { inside: false, always: true })).opening;
+    assert.deepEqual([noted.note.code, noted.learned, (await server.system('Portal')).asks], ['asks_always', true, true]);
+    view.close();
   } finally {
     await server.stop();
   }

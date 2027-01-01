@@ -1502,6 +1502,7 @@ function renderStrip() {
             NOTES.confirm[0],
             h('button', { type: 'button', text: 'Estou dentro', onclick: () => answer({ inside: true }) }),
             h('button', { type: 'button', class: 'light', text: 'Pediu login', onclick: () => answer({ inside: false }) }),
+            h('button', { type: 'button', class: 'link', text: 'Este site pede login toda vez', onclick: () => answer({ inside: false, always: true }) }),
           ]
         : [
             'warn',

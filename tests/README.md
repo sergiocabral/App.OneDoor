@@ -95,7 +95,7 @@ A fila, a API e a tela compartilhada, com o [processo de mentira](./fake-driver.
 - Todos veem a mesma tela, quem não está olhando não recebe quadros, e o teclado de duas pessoas chega ao mesmo navegador.
 - Um login que cai é notado na abertura seguinte, e a volta é notada sem a pessoa clicar em nada.
 - Um site que pede login a cada abertura é marcado assim e não é reaberto no **Já entrei**. Clicar antes de entrar não guarda a tela de login como tela de dentro. A marca pode ser desfeita.
-- Um site igual por dentro e por fora fica em dúvida.
+- Um site igual por dentro e por fora fica em dúvida. Na própria pergunta a pessoa pode dizer que ele pede login toda vez.
 - Um sistema por vez: esperar, trocar, a IA no fim da fila e sem poder trocar, a consulta com espera.
 - Quem some da fila perde a vez, e quem sai por conta própria também.
 - Sem uso, o sistema avisa, aceita **Mais tempo** e depois fecha. Usar a tela conta como uso.
