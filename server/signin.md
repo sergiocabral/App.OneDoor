@@ -19,7 +19,7 @@ Ele entra em cada documento pelo mundo isolado de [native.js](./native.md), ante
 
 Cada um leva a descrição do elemento (tipo, `id`, `name`, `autocomplete`, rótulo, texto), o endereço do quadro, os campos à vista e quais deles já tinham algo escrito. A descrição é a mesma que uma pessoa usaria para reconhecer o campo. Um endereço de e-mail que apareça em um rótulo sai dele. O texto de uma tecla de teclado desenhado pelo site também não vai, porque diria a senha.
 
-O rótulo procura, em ordem: `aria-label`, `aria-labelledby`, `label`, `placeholder`, `title` e o texto ao lado do campo, comum em formulários antigos feitos com tabela.
+O rótulo procura, em ordem: `aria-label`, `aria-labelledby`, `label`, `placeholder`, `title` e o texto ao lado do campo, comum em formulários antigos feitos com tabela. Se o vizinho não tem texto, vale o `aria-label` dele.
 
 `recorded` entrega à fila o que foi visto desde a pergunta anterior: a resposta de `tidy`, descrita abaixo, e `screen`, a leitura da tela em que a senha foi pedida, no formato de [session.js](./session.md). Ela é feita na primeira letra, enquanto o site ainda mostra o login. É o melhor exemplo de tela de fora que existe, e não depende de a primeira leitura da abertura ter chegado a tempo.
 
@@ -59,7 +59,7 @@ O que ele resolve sozinho:
 1. Responde os avisos do site que só têm **OK**. Com uma pergunta aberta, para em `unsure`.
 2. Com `home`, volta ao endereço do cadastro se a tela de login não estiver à vista.
 3. Espera os pedidos de rede do site terminarem (`steady`). Há sites que mostram a tela de login por alguns segundos enquanto retomam a sessão. Se ela voltar, termina em `entered`, sem digitar nada.
-4. Procura cada campo pela descrição (`FINDER`), em quadros do mesmo endereço em que ele foi gravado, e escreve tecla por tecla.
+4. Procura cada campo pela descrição (`FINDER`), em quadros do mesmo endereço em que ele foi gravado, e escreve tecla por tecla. Em uma [tela desenhada](./drawn.md), espera antes o site passar a ouvir o campo.
 5. Aperta o botão de entrar. Se ele não responde ao mouse, usa o Enter no campo da senha.
 6. Espera a resposta e diz como terminou.
 
@@ -75,11 +75,11 @@ O que ele resolve sozinho:
 ## Regras que não são óbvias
 
 - **Uma tentativa é um envio.** O clique no botão é ensaiado antes, sem apertar. Assim um clique que falhou não vira um segundo envio.
-- **A senha só entra no endereço em que foi gravada,** e só em um campo que esconde o texto, se era assim na gravação.
-- **O campo precisa ser parecido o bastante.** Cada característica igual soma pontos: `id` e `name` valem 4 (2 se só o número mudou), rótulo e texto 4, os demais 1 ou 2. Abaixo de 4 pontos, não é ele.
+- **A senha só entra no endereço em que foi gravada,** e só em um campo que esconde o texto, se era assim na gravação. O campo de uma [tela desenhada](./drawn.md) pode só esconder depois do clique: se nenhum outro serve, ele é clicado e conferido de novo antes da primeira letra. Se ainda mostra o texto, a tentativa termina em `changed`.
+- **O campo precisa ser parecido o bastante.** Cada característica igual soma pontos: `id` e `name` valem 4 (2 se só o número mudou), rótulo e texto 4, os demais 1 ou 2. Abaixo de 4 pontos, não é ele. Em uma tela desenhada que não dá nome aos campos, o lugar do campo entre os outros vale 4. Só para escrever nele: depois do envio, o lugar não prova que a tela de login continua ali.
 - **Um campo que pede código nunca recebe a senha,** mesmo quando esconde o texto. `CODE` reconhece os nomes comuns. "Código da escola" não está entre eles.
 - **Um `alert` do site é respondido durante a tentativa,** e o texto dele vai para quem está vendo (`site_said`). Muitos sites contam a recusa assim. Um `confirm` ou `prompt` interrompe a tentativa e fica para quem está usando.
-- **A senha recusada é apagada do campo.** Ela não fica escrita na tela.
+- **A senha recusada é apagada do campo.** Ela não fica escrita na tela. Um campo comum, que já é de outra tela, não é tocado.
 - **Os gestos da própria tentativa não contam** como gravação.
 - **`FINDER` precisa ser uma função de verdade.** O Playwright trata um texto como expressão e não o chama. Por isso ele é montado com `new Function`, com as duas partes dentro.
 - **Nenhum texto do Playwright sai daqui.** As mensagens de erro dele repetem o que foi digitado.

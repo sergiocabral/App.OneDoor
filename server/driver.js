@@ -10,6 +10,7 @@ const { createOperator } = require('./operate');
 const { createNative, prepare, ENV, ARGS, FEATURES } = require('./native');
 const { openClipboard, PATIENCE } = require('./clipboard');
 const { createSignin, WATCHER } = require('./signin');
+const { DESCRIBE } = require('./drawn');
 const { createRefused } = require('./refused');
 const { HOW } = require('./browser');
 
@@ -82,7 +83,7 @@ const native = createNative({
   emit,
   saw: operator.saw,
   downloaded: operator.downloaded,
-  also: WATCHER,
+  also: `(tell) => ((${DESCRIBE})(), (${WATCHER})(tell))`,
   heard: (data) => data.kind === 'signin' && signin.noted(data),
 });
 

@@ -2,7 +2,7 @@
 
 Cada abertura roda em um processo próprio. Ele abre o Chromium sem janela, com o perfil do sistema, manda os quadros da tela e aplica teclado e mouse. Fala com o servidor só pelo canal entre processos e nunca registra o que foi digitado. Quem o inicia e o encerra é o [machine.js](./machine.md), a pedido da [fila](./queue.md).
 
-Este arquivo serve a quem vê a tela. Outros cinco rodam dentro deste mesmo processo: [operate.js](./operate.md) lê a página como texto e age por referência, para quem opera sem ver, [native.js](./native.md) cuida do que o Chromium mostraria fora da página, [clipboard.js](./clipboard.md) cuida de copiar e colar, [signin.js](./signin.md) grava como se entra no site e repete, e [refused.js](./refused.md) percebe quando o site recusa um envio.
+Este arquivo serve a quem vê a tela. Outros seis rodam dentro deste mesmo processo: [operate.js](./operate.md) lê a página como texto e age por referência, para quem opera sem ver, [native.js](./native.md) cuida do que o Chromium mostraria fora da página, [clipboard.js](./clipboard.md) cuida de copiar e colar, [signin.js](./signin.md) grava como se entra no site e repete, [drawn.js](./drawn.md) faz um site que pinta a tela em uma imagem só dizer o que há nela, e [refused.js](./refused.md) percebe quando o site recusa um envio.
 
 ## Comandos que ele recebe
 

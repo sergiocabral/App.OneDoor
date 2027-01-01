@@ -18,7 +18,7 @@ A leitura vem do Playwright (`ariaSnapshot` no modo para IA). É uma árvore de 
   - /url: /operar/relatorio
 ```
 
-Um elemento dentro de um `iframe` tem a referência com o número do quadro na frente, como `f1e3`. Um campo desligado sai com `[disabled]`.
+Um elemento dentro de um `iframe` tem a referência com o número do quadro na frente, como `f1e3`. Um campo desligado sai com `[disabled]`. Um site que pinta a tela em uma imagem só também sai como texto, com os nomes que ele informa a um leitor de telas, como explica [drawn.md](./drawn.md).
 
 O que está escrito em um campo de senha sai como `(password hidden)`. O resto do que está nos campos aparece.
 
@@ -156,6 +156,7 @@ O erro do Playwright é longo e muda de versão para versão. `failure` o reduz 
 
 - **O que foi digitado não volta em mensagem de erro.** Quando `fill` falha, o erro do Playwright cita o texto que ia ser digitado. `failure` recebe esse texto e joga fora toda linha que o contenha. Uma senha que não coube em um campo desligado não aparece na resposta nem no log.
 - **Quem diz que um campo é de senha é o próprio campo** (`conceal`). A leitura do Playwright traz o que está escrito em cada um, sem separar os de senha. A referência leva ao campo, e o tipo dele decide. Comparar só o texto não bastaria: entre a leitura e a comparação, alguém pode ter digitado mais uma letra. O texto só é comparado em um campo que veio sem referência.
+- **Em uma tela desenhada, `fill` clica no campo antes de escrever** e espera o site passar a ouvi-lo. Sem isso o texto aparece no campo e se perde. O motivo está em [drawn.md](./drawn.md).
 - **Do registro do Playwright, vale a última linha que diz algo.** As linhas de espera e de nova tentativa (`waiting 500ms`, `retrying click action`) são puladas, e o contador na frente (`2 × `) sai.
 - **Uma troca de endereço dentro da página não é carga nova.** A espera depois da ação só começa quando a aba faz um pedido de navegação. Um sistema feito em uma página só, que muda o endereço sem carregar nada, não segura a resposta.
 - **Um clique que vira download não espera página nenhuma.** O download avisa a espera, e a resposta sai.

@@ -1518,6 +1518,67 @@ test('user and password on two screens, also when the site remembers the user', 
   }
 });
 
+test('a site painted as one picture: the login is recognised and repeated, and nothing typed is lost or shown', async () => {
+  const server = await boot();
+  const view = await watch(server);
+  try {
+    // O jeito antigo e o novo do mesmo programa.
+    for (const [name, query] of [['Ponto', ''], ['Ponto novo', '?novo']]) {
+      sites.reset();
+      const system = await server.add({ name, url: sites.url('/desenho/' + query) });
+      const id = (await open(server, system)).id;
+      await ready(server, id);
+      const shown = async (code) => ok(await server.api('POST', `/api/openings/${id}/act`, { cmd: 'eval', args: { code } })).result.result;
+      for (const [field, text] of [['Usuário', USER], ['Senha', PASSWORD]]) {
+        await tap(server, view, id, `[aria-label="${field}"]`);
+        await until(() => shown(`listening === '${field}'`), 10000, 'the site to listen to the field');
+        view.type(text);
+        await until(() => shown(`heard('${field}') === ${JSON.stringify(text)}`), 10000, 'the whole text in the site');
+      }
+      await tap(server, view, id, '[aria-label="Entrar"]');
+      await until(() => shown('screen === INSIDE'), 10000, 'the page after the login');
+      // O endereço é o mesmo dentro e fora: só a leitura da tela diz que o site pediu login de novo.
+      assert.equal((await post(server, id, 'signed-in')).note.code, 'asked_again');
+      assert.equal((await post(server, id, 'confirm', { inside: false, always: true })).learned, true);
+      const { login } = ok(await server.web('GET', `/api/systems/${system.id}/login`));
+      assert.deepEqual(login.fields.map((field) => [field.label, field.secret]), [['Usuário', false], ['Senha', true]]);
+      ok(await server.web('POST', `/api/systems/${system.id}/login`, { values: { f1: USER, f2: PASSWORD } }));
+      await close(server, id);
+      sites.reports.length = 0;
+
+      // O site só ouve um campo algum tempo depois do clique, e mesmo assim recebe o usuário e a senha inteiros.
+      const ai = await operate(server, system);
+      const there = await ai.ready();
+      assert.deepEqual([there.signin, there.verdict, sites.reports], ['entered', 'inside', [{ site: 'desenho', user: USER, password: PASSWORD }]]);
+      const page = await ai.snap();
+      assert.ok(page.includes('button "Registrar ponto"') && !page.includes('Sénha 1'), 'the copy of the password the site keeps is not read: ' + page);
+      const [, search] = page.match(/textbox "Buscar funcionário" \[ref=(\w+)\]/);
+      await ai.act('fill', { ref: search, text: 'João da Silva' });
+      assert.equal((await ai.act('eval', { code: 'heard("Buscar funcionário")' })).result, 'João da Silva');
+      await ai.close();
+
+      // No jeito novo, o campo da senha é como o de qualquer site. No antigo, ele só esconde o texto depois do clique.
+      if (query) continue;
+      // A senha mudou no site: ela sai uma vez e não fica escrita na tela. Depois, o campo passa a mostrar o que se digita, e a
+      // senha não entra nele.
+      for (const [change, signin, sent] of [[{ password: 'outra' }, 'refused', 1], [{ bare: true }, 'changed', 0]]) {
+        sites.reset();
+        Object.assign(sites.account, change);
+        const stopped = await ready(server, (await open(server, system)).id);
+        const code = '[...document.querySelectorAll("flt-semantics input")].map((el) => el.value)';
+        const written = ok(await server.api('POST', `/api/openings/${stopped.id}/act`, { cmd: 'eval', args: { code } })).result.result;
+        assert.deepEqual([stopped.signin, sites.reports.length, written], [signin, sent, [USER, '']]);
+        await close(server, stopped.id);
+        ok(await server.web('POST', `/api/systems/${system.id}/login`, { values: { f1: USER, f2: PASSWORD } }));
+      }
+    }
+    assert.ok(!server.logs().includes('Sénha 1'));
+  } finally {
+    view.close();
+    await server.stop();
+  }
+});
+
 test('a code after the password stays with the person, and a dialog before the login is answered first', async () => {
   sites.reset();
   const server = await boot();

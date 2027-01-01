@@ -17,6 +17,8 @@ Este arquivo não tem estado. O [processo da abertura](./driver.md) usa `collect
 
 Devolve também se há um campo de senha visível. Elementos dentro de componentes com `shadowRoot` entram. A leitura para em 20.000 elementos.
 
+Um site que pinta a tela em uma imagem só não tem nenhum desses elementos. Quem os faz aparecer é [drawn.js](./drawn.md).
+
 O que a pessoa digitou nunca é lido. O único `value` consultado é o de botões feitos com `input`, onde ele é o texto do botão.
 
 ## Como a leitura é guardada (`shape`)

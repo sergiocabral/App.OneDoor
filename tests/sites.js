@@ -309,6 +309,77 @@ const RECUSA = (port, gate) =>
      medidor.onclick = send('http://localhost:${port}/recusa/bloqueado');`,
   );
 
+// Um site feito em Flutter: a tela inteira é uma imagem, e o endereço é o mesmo dentro e fora. Os campos só existem na página
+// depois que alguém aperta o botão escondido que descreve a tela para um leitor de telas. Quem manda neles é o programa do
+// site, que só ouve um campo algum tempo depois do clique: o que entrou antes se perde. No jeito antigo, o botão fica dentro do
+// componente e o campo da senha só esconde o texto quando o programa o assume. No novo, ele já nasce assim, e a cópia da senha
+// que sobra na página fica em um campo comum. Com "bare", o campo da senha mostra o que se digita.
+const DESENHO = (bare) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ponto</title></head><body style="margin:0"><script>
+  const novo = location.search === '?novo';
+  const bare = ${!!bare};
+  const make = (tag, parent, about = {}) => { const el = document.createElement(tag); for (const key in about) el.setAttribute(key, about[key]); parent.append(el); return el; };
+  const at = (x, y, w, h) => 'position:absolute;left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;';
+  const OUTSIDE = [['field', 'Usuário', 460, 200, 360, 50], ['field', 'Senha', 460, 270, 360, 50], ['button', 'Mostrar senha', 775, 275, 40, 40],
+    ['button', 'Entrar', 590, 345, 100, 40], ['button', 'Esqueci minha senha', 560, 400, 160, 30]];
+  const INSIDE = [['field', 'Buscar funcionário', 460, 100, 360, 50], ['button', 'Limpar', 775, 105, 40, 40],
+    ['button', 'Registrar ponto', 460, 200, 160, 40], ['button', 'Espelho de ponto', 460, 260, 160, 40], ['button', 'Sair', 460, 320, 160, 40]];
+  const known = {}; // o que o programa do site sabe de cada campo
+  const heard = (name) => known[name];
+  let screen = OUTSIDE, described = false, listening = null, wanted = null, canvas, copies, host;
+  const field = (name) => host.querySelector('input[aria-label="' + name + '"]');
+  const listen = (name) => {
+    listening = name;
+    const el = described ? field(name) : make('input', make('form', copies));
+    el.setAttribute('autocomplete', 'off'); el.setAttribute('autocorrect', 'on');
+    if (name === 'Senha' && !bare) el.type = 'password';
+    el.value = known[name] || '';
+    el.oninput = () => (known[name] = el.value);
+    el.focus();
+  };
+  const focus = (name) => { if (name === wanted || name === listening) return; wanted = name; setTimeout(() => wanted === name && ((wanted = null), listen(name)), 200); };
+  const draw = () => {
+    const pen = canvas.getContext('2d'); pen.clearRect(0, 0, 1366, 768); pen.font = '16px sans-serif'; host.replaceChildren();
+    for (const [kind, name, x, y, w, h] of screen) {
+      pen.strokeRect(x, y, w, h); pen.fillText(name, x + 10, y + 28);
+      if (!described) continue;
+      // O campo com um botão dentro deixa o mouse passar.
+      const holds = screen.some((other) => other[0] === 'button' && other[2] > x && other[2] < x + w && other[3] >= y && other[3] < y + h);
+      const node = make('flt-semantics', host, { style: at(x, y, w, h) + 'pointer-events:' + (kind === 'field' && holds ? 'none' : 'all'), ...(kind === 'button' ? { role: 'button', 'aria-label': name } : {}) });
+      if (kind !== 'field') continue;
+      const input = make('input', node, { 'aria-label': name, 'data-semantics-role': 'text-field', autocomplete: 'off', autocorrect: 'off', style: at(0, 0, w, h) + 'box-sizing:border-box' });
+      if (novo && name === 'Senha' && !bare) input.type = 'password';
+      input.onfocus = () => focus(name);
+    }
+  };
+  const enter = async () => {
+    const answer = await (await fetch('/desenho/entrar', { method: 'POST', body: JSON.stringify({ user: known['Usuário'] || '', password: known.Senha || '' }) })).json();
+    if (!answer.token) return;
+    copies.replaceChildren();
+    for (const name of novo || !described ? ['Usuário', 'Senha'] : []) {
+      const copy = make('input', make('form', copies), { style: 'width:0;height:0;padding:0;border:0' });
+      if (!described && name === 'Senha') copy.type = 'password';
+      copy.value = known[name];
+    }
+    listening = null; screen = INSIDE; draw();
+  };
+  setTimeout(() => {
+    const view = make('flutter-view', document.body, { style: 'position:absolute;inset:0' });
+    const pane = make('flt-glass-pane', view).attachShadow({ mode: 'open' });
+    canvas = make('canvas', pane, { width: 1366, height: 768 });
+    copies = make('flt-text-editing-host', view);
+    host = make('flt-semantics-host', view, { style: 'position:absolute;left:0;top:0' });
+    const button = make('flt-semantics-placeholder', novo ? document.body : pane, { role: 'button', tabindex: '0', 'aria-label': 'Enable accessibility', style: at(-1, -1, 1, 1) });
+    button.addEventListener('click', () => { described = true; button.remove(); draw(); });
+    view.addEventListener('pointerup', (e) => {
+      const hit = screen.findLast(([, , x, y, w, h]) => e.clientX >= x && e.clientX < x + w && e.clientY >= y && e.clientY < y + h);
+      if (!hit) return;
+      if (hit[0] === 'field') focus(hit[1]);
+      else if (hit[1] === 'Entrar') enter();
+    });
+    draw();
+  }, 600);
+</script></body></html>`;
+
 // Ícones feitos com letras de uma fonte própria, como fazem muitos sistemas.
 const ICONES = html(
   'Vendas',
@@ -321,7 +392,7 @@ function startSites() {
   const reports = [];
   const hits = [];
   const generation = { senha: 1, sessao: 1, qr: 1, codigo: 1, lento: 1, porta: 1, clinica: 1, carrega: 1, saida: 1 };
-  const account = { ...ACCOUNT, busy: false };
+  const account = { ...ACCOUNT, busy: false, bare: false };
   let scanned = false;
   let broken = true;
   let gate = 0; // porta de um endereço do mesmo site que recusa tudo, até a consulta que o navegador faz antes de enviar
@@ -424,6 +495,12 @@ function startSites() {
       return res.end('{"erro":"Senha incorreta"}');
     }
     if (path === '/icones/') return page(ICONES);
+    if (path === '/desenho/') return page(DESENHO(account.bare));
+    if (path === '/desenho/entrar') {
+      const { user, password } = JSON.parse(await body(req));
+      reports.push({ site: 'desenho', user, password });
+      return json(user === account.user && password === account.password ? { token: 'ok' } : {});
+    }
 
     // Senha e, em seguida, um código que muda a cada vez.
     if (path === '/duplo/' && req.method === 'POST') {
@@ -671,7 +748,7 @@ function startSites() {
         account,
         // Cada teste começa sem os relatos do anterior.
         reset() {
-          Object.assign(account, ACCOUNT, { busy: false });
+          Object.assign(account, ACCOUNT, { busy: false, bare: false });
           reports.length = 0;
           hits.length = 0;
           broken = true;

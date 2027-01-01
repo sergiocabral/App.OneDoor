@@ -14,7 +14,7 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 | --- | --- | --- |
 | `unit` | 30 | Só o Node, sem navegador |
 | `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
-| `browser` | 30 | O servidor e o Chromium, contra os sites de mentira |
+| `browser` | 31 | O servidor e o Chromium, contra os sites de mentira |
 | `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
 | `start` | 6 | O programa inteiro, ligado, desligado e removido pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
@@ -147,6 +147,7 @@ A One Door inteira com o Chromium de verdade, contra os [sites de mentira](./sit
 - Os arquivos de uma IA: o download sai com o conteúdo e o nome do site, o campo de arquivo e o botão que abre a escolha recebem o arquivo, e um download que passa do teto é interrompido sem deixar sobra.
 - Uma IA que encontra o login caído no navegador de verdade: o aviso sai com o nome do sistema e, ficando com a tela, ela entra e o sistema volta a conectado.
 - A entrada automática em quatro sites que conferem a senha: um formulário antigo, com os nomes dos campos em outra coluna, uma lista de unidades e uma caixa marcada; uma página montada por código, com campos que mudam de identificador, sessão que demora a voltar, recusa contada em um aviso e uma pergunta no meio; usuário e senha em telas separadas, com o usuário lembrado pelo site; e senha seguida de um código. Em todos, cada tentativa gera um pedido só ao site, e a senha recusada não fica escrita no campo.
+- Um site que pinta a tela em uma imagem só, do jeito antigo e do novo: o login é reconhecido com o mesmo endereço por dentro e por fora, a entrada se repete, e a IA lê e preenche a tela. O site só ouve um campo algum tempo depois do clique, e recebe o texto inteiro. A senha recusada sai uma vez, e não entra em um campo que passou a mostrar o que se digita. A cópia dela que o site guarda na página não aparece na leitura.
 - Os passos gravados não têm nada do que foi digitado. Uma IA que entra lendo a página, por comandos, ensina os mesmos passos que uma pessoa.
 - Um site que derruba o login quando a página recarrega: pelo menu nada cai, um endereço digitado faz a One Door entrar de novo para a IA, que na primeira leitura já recebe a página inteira, e para a pessoa só aparece o aviso.
 - A barra de carregamento que anda segura a leitura da tela e o teste do **Já entrei**. A que faz parte da página não segura. A página de passagem de uma sessão que acabou dá lugar à de login, e a senha guardada entra.
