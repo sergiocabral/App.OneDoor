@@ -7,6 +7,7 @@ const http = require('node:http');
 const path = require('node:path');
 const os = require('node:os');
 const { startServer, startMail, until, sleep } = require('./helpers');
+const { startProxy } = require('./sites');
 
 const FAKE = path.join(__dirname, 'fake-driver.js');
 const PNG_BYTES = 67; // a imagem de um ponto que o processo de mentira devolve
@@ -1872,6 +1873,131 @@ test('a request the site refused reaches the person, the AI and the log, without
   } finally {
     view.close();
     await server.stop();
+  }
+});
+
+test('a system goes out by the exit chosen for it, or does not open', async () => {
+  const server = await boot();
+  const [vpn, other] = [await startProxy(server.port), await startProxy(server.port)];
+  const view = server.viewer();
+  const starts = () => server.fake().filter((e) => e.start).map((e) => e.exit);
+  const end = (id) => until(() => view.seen.messages.find((m) => m.t === 'ended' && m.id === id), 15000, 'the news of the end');
+  const choose = async (system, exit) => ok(await server.web('POST', `/api/systems/${system.id}`, { exit })).system;
+  try {
+    await view.ready();
+    view.watch();
+    const system = await server.add({ name: 'Escola', url: 'http://keeps.test/' });
+    assert.deepEqual([system.exit, view.seen.state.exits], [null, []]);
+    await leave(server, (await ready(server, (await open(server, system)).id)).id);
+    const { exit } = ok(await server.web('POST', '/api/exits', { name: 'VPN', url: vpn.url }));
+    await until(() => view.seen.state.exits.length, 5000, 'the exit on the open pages');
+    const wrong = await server.web('POST', '/api/exits', { name: 'vpn', url: other.url });
+    assert.deepEqual([wrong.status, wrong.body.error], [400, 'exit_name_taken']);
+    assert.deepEqual(ok(await server.web('POST', `/api/exits/${exit.id}/check`, {})), { ok: true, exit: 'VPN', reached: null });
+    assert.equal((await choose(system, 'VPN')).exit, 'VPN');
+    assert.equal(ok(await server.web('POST', `/api/exits/${exit.id}/check`, {})).reached, 'Escola');
+    const used = await server.web('POST', `/api/exits/${exit.id}/delete`, {});
+    assert.deepEqual([used.status, used.body], [409, { error: 'exit_in_use', systems: ['Escola'] }]);
+
+    // A saída de uma abertura é a do começo dela, também quando o "Já entrei" fecha o site e o abre de novo.
+    const first = (await open(server, system)).id;
+    assert.equal((await ready(server, first)).exit, 'VPN');
+    ok(await server.web('POST', '/api/exits', { name: 'Outra', url: other.url }));
+    await choose(system, 'Outra');
+    view.type('login');
+    await until(() => server.fake().some((e) => e.input && e.input.text === 'login'), 5000, 'typed login');
+    ok(await server.web('POST', `/api/openings/${first}/signed-in`, {}));
+    await leave(server, first);
+    const second = (await open(server, system)).id;
+    assert.equal((await ready(server, second)).exit, 'Outra');
+    assert.deepEqual(starts(), [null, vpn.url, vpn.url, other.url]);
+
+    // Ela caiu no meio do uso: o teste do "Já entrei" não reabre o site por outro caminho.
+    view.type('logout');
+    view.type('login');
+    await until(() => server.fake().filter((e) => e.input && e.input.text === 'login').length === 2, 5000, 'typed login again');
+    await other.close();
+    const tested = await server.web('POST', `/api/openings/${second}/signed-in`, {});
+    assert.deepEqual([tested.status, tested.body], [409, { error: 'exit_down', exit: 'Outra', reason: 'silent' }]);
+    await closed(server);
+    // E, na próxima abertura, nem há navegador.
+    const third = (await open(server, system)).id;
+    for (const id of [second, third]) {
+      const { result, exit: by, reason } = await end(id);
+      assert.deepEqual([result, by, reason], ['exit_down', 'Outra', 'silent']);
+    }
+    assert.deepEqual([starts().length, (await server.system('Escola')).state], [4, 'new']);
+    assert.deepEqual(ok(await server.web('GET', '/api/history')).openings.slice(0, 2).map((o) => o.result), ['exit_down', 'exit_down']);
+    assert.match(server.logs(), new RegExp(`opening ${third} failed: exit_down \\(Outra silent\\)`));
+    // Sem saída escolhida, o sistema volta a sair por onde a máquina sai.
+    await choose(system, '');
+    await leave(server, (await ready(server, (await open(server, system)).id)).id);
+    assert.equal(starts().at(-1), null);
+  } finally {
+    view.close();
+    await server.stop();
+    await vpn.close();
+    await other.close();
+  }
+});
+
+test('exits by the command: register, choose, check and the reason a system did not open', async () => {
+  const server = await boot();
+  const proxy = await startProxy(server.port);
+  const run = async (...args) => {
+    const { code, out, err } = await server.command(args);
+    return { code, err, json: out.trim().startsWith('{') ? JSON.parse(out) : null };
+  };
+  const fine = async (...args) => {
+    const reply = await run(...args);
+    assert.equal(reply.code, 0, JSON.stringify(reply));
+    return reply.json;
+  };
+  const wrong = async (code, error, ...args) => {
+    const reply = await run(...args);
+    assert.deepEqual([reply.code, reply.json && reply.json.error], [code, error], JSON.stringify(reply));
+    return reply.json;
+  };
+  try {
+    assert.deepEqual(await fine('exits'), { exits: [] });
+    const { exit } = await fine('exits', 'add', '--name', 'VPN da Escola', '--url', proxy.url.replace('http://', ''));
+    assert.deepEqual(exit, { id: exit.id, name: 'VPN da Escola', url: proxy.url, systems: [] });
+    await wrong(1, 'exit_url_login', 'exits', 'add', '--name', 'Outra', '--url', 'http://ana:segredo@127.0.0.1:1');
+
+    // Por número ou por um pedaço do nome, sem acento nem maiúscula.
+    assert.equal((await fine('add', '--name', 'Loja', '--url', 'http://keeps.test/', '--exit', 'vpn')).system.exit, 'VPN da Escola');
+    assert.equal((await fine('edit', 'loja', '--types', 'vendas')).system.exit, 'VPN da Escola');
+    assert.equal((await fine('edit', 'loja', '--no-exit')).system.exit, null);
+    assert.equal((await fine('edit', 'loja', '--exit', String(exit.id))).system.exit, 'VPN da Escola');
+    assert.match((await wrong(1, 'exit_unknown', 'edit', 'loja', '--exit', 'nada')).hint, /onedoor exits/);
+    await fine('exits', 'add', '--name', 'VPN reserva', '--url', 'socks5://127.0.0.1:1');
+    assert.deepEqual((await wrong(1, 'exit_ambiguous', 'edit', 'loja', '--exit', 'vpn')).matches, ['VPN da Escola', 'VPN reserva']);
+    assert.equal((await fine('exits', 'edit', 'reserva', '--name', 'Reserva')).exit.url, 'socks5://127.0.0.1:1');
+    assert.deepEqual((await fine('exits', 'list')).exits.map((e) => [e.name, e.systems]), [['Reserva', []], ['VPN da Escola', ['Loja']]]);
+    assert.deepEqual((await wrong(1, 'exit_in_use', 'exits', 'remove', 'escola')).systems, ['Loja']);
+    await fine('exits', 'remove', 'reserva');
+
+    assert.deepEqual(await fine('exits', 'check', 'escola'), { ok: true, exit: 'VPN da Escola', reached: 'Loja' });
+    const opened = await fine('open', 'loja');
+    assert.equal(opened.system.exit, 'VPN da Escola');
+    await fine('close', String(opened.opening));
+    await closed(server);
+
+    await proxy.close();
+    const checked = await wrong(1, 'exit_down', 'exits', 'check', 'escola');
+    assert.deepEqual([checked.exit, checked.reason], ['VPN da Escola', 'silent']);
+    assert.match(checked.hint, /did not answer/);
+    const stuck = await wrong(1, 'not_opened', 'open', 'loja');
+    assert.deepEqual([stuck.result, stuck.exit, stuck.reason, stuck.system], ['exit_down', 'VPN da Escola', 'silent', 'Loja']);
+    assert.match(stuck.hint, /did not answer.*never goes another way.*only if the person asks/);
+
+    const misused = [['add'], ['add', 'x'], ['edit', '1'], ['edit', '--name', 'x'], ['check'], ['check', '1', '--name', 'x'], ['list', '1'], ['nada']];
+    for (const args of misused) assert.equal((await run('exits', ...args)).code, 2, args.join(' '));
+    assert.equal((await run('edit', 'loja', '--exit', 'vpn', '--no-exit')).code, 2);
+    assert.equal((await run('edit', 'loja', '--exit', '')).code, 2);
+  } finally {
+    await server.stop();
+    await proxy.close();
   }
 });
 

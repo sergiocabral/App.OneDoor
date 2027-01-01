@@ -41,7 +41,7 @@ As respostas também proíbem que outro site mostre a página dentro da dele (`f
 | Método e caminho | O que faz |
 | --- | --- |
 | `GET /`, `/app.js`, `/style.css`, `/icon.svg` | Arquivos da página. Nenhum outro caminho de arquivo existe |
-| `GET /api/state` | A situação inteira: `now`, `version`, `systems`, `types`, `opening`, `waiting`, `watching`, `idleSeconds`, `filesMb` |
+| `GET /api/state` | A situação inteira: `now`, `version`, `systems`, `types`, `exits`, `opening`, `waiting`, `watching`, `idleSeconds`, `filesMb` |
 | `GET /api/version` | `version`, `address`, `data` (a pasta), `pid` e `caged` (teto de memória ligado) |
 | `GET /api/history?limit=` | Aberturas terminadas, da mais nova para a mais antiga. Padrão 50, máximo 500 |
 
@@ -51,13 +51,25 @@ As respostas também proíbem que outro site mostre a página dentro da dele (`f
 | --- | --- |
 | `GET /api/systems?type=&name=` | Sistemas por tipo e por trecho do nome |
 | `GET /api/systems/:id` | Um sistema e as anotações dele |
-| `POST /api/systems` | Cadastra: `name`, `url`, `types` |
+| `POST /api/systems` | Cadastra: `name`, `url`, `types` e `exit`, com o nome de uma saída para a internet |
 | `POST /api/systems/:id` | Altera o cadastro. Com `asks: false`, o teste de fechar e abrir volta a rodar no próximo **Já entrei** |
 | `POST /api/systems/:id/forget` | Apaga o perfil, os cookies, as telas guardadas e o usuário e a senha. O sistema volta a `new` |
 | `POST /api/systems/:id/delete` | O mesmo, e apaga o cadastro e as anotações |
 | `GET /api/systems/:id/notes` | As anotações do sistema, da mais antiga para a mais nova |
 | `POST /api/systems/:id/notes` | Mais uma anotação: `text`. Responde com a anotação e a lista inteira |
 | `POST /api/systems/:id/notes/:n/delete` | Remove a anotação `n` |
+
+### Saídas para a internet
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/exits?name=` | As saídas, todas ou por um trecho do nome: `id`, `name`, `url` e `systems`, com os nomes de quem a usa |
+| `POST /api/exits` | Cadastra: `name` e `url` |
+| `POST /api/exits/:id` | Altera. O que não vier fica como está |
+| `POST /api/exits/:id/delete` | Exclui, se nenhum sistema a usa |
+| `POST /api/exits/:id/check` | [Pergunta a ela](./exits.md) se serve. Responde `reached`, com o sistema cujo site ela alcançou, ou `null` se nenhum a usa. Se não serve, recusa com `exit_down` |
+
+As regras do nome e do endereço estão no [manual do banco](./store.md).
 
 ### Usuário e senha guardados
 
@@ -138,6 +150,8 @@ O corpo é um objeto JSON de até 65.536 bytes, ou 524.288 em `act`, para caber 
 | `login_unknown` | 409 | Guardar usuário e senha de um sistema em que ninguém entrou com senha ainda, ou cujo login não dá para repetir |
 | `login_not_saved` | 409 | Pedir uma tentativa ou tirar a pausa sem usuário e senha guardados |
 | `login_pending` | 409 | Fechar com `ask` quando alguém começou a entrar e o login não foi confirmado. A resposta traz em `note` o aviso da abertura: com `confirm`, falta só a resposta do teste |
+| `exit_in_use` | 409 | Excluir uma saída para a internet que algum sistema usa. A resposta traz os nomes em `systems` |
+| `exit_down` | 409 | A saída não serviu, no teste dela ou ao reabrir o site depois do **Já entrei**. A resposta traz `exit`, `reason` e, às vezes, `status` |
 | `not_ready` | 409 | Ação em uma abertura que não está em `open`. A resposta traz o estado em `state` |
 | `ambiguous` | 409 | Busca por tipo e nome com mais de um resultado |
 | `dialog_open` | 409 | O site está com um aviso aberto. A resposta traz o aviso em `dialog` |
@@ -148,7 +162,7 @@ O corpo é um objeto JSON de até 65.536 bytes, ou 524.288 em `act`, para caber 
 | `bad_origin` | 403 | Pedido da página vindo de outra origem |
 | `unknown_host` | 421 | Pedido feito com um nome que a One Door não conhece. Em `/`, a resposta é um texto que ensina a liberá-lo |
 | `bad_request`, `unknown_command` | 400 | Corpo que não é objeto JSON, envio interrompido no meio, `cmd` fora da lista |
-| Recusas do cadastro, das anotações, das configurações, do usuário e senha e do processo da abertura | 400 | `name_required`, `note_too_long`, `address_invalid`, `login_password_required`, `ref_not_found`, `driver_timeout` e os demais códigos |
+| Recusas do cadastro, das saídas, das anotações, das configurações, do usuário e senha e do processo da abertura | 400 | `name_required`, `note_too_long`, `address_invalid`, `login_password_required`, `ref_not_found`, `driver_timeout` e os demais códigos |
 | `internal` | 500 | Falha inesperada. O log ganha `request failed: …` |
 
 Toda recusa tem código em minúsculas. Uma recusa que vem do processo da abertura traz também `detail`, uma frase curta com o motivo, de até 400 caracteres. Um erro com código do Node ou do SQLite, como `EACCES` ou `ERR_SQLITE_ERROR`, não é recusa: quem pediu recebe só `internal`, e o código vai para o log entre colchetes.
@@ -164,7 +178,7 @@ A página abre um WebSocket em `/ws`. Mensagens de texto são JSON com o campo `
 | `{"t":"cursor","value":…}` | Quem está vendo |
 | `{"t":"notice","code":…,"detail":…}`: `load_failed`, `page_crashed`, `file_asked`, `download_started`, `download_done`, `download_failed`, `download_too_large`, `print_started`, `app_link`, `field_invalid`, `site_said`, `site_refused` | Quem está vendo |
 | `{"t":"clip","text":…}`: o texto que o navegador copiou | Quem clicou ou apertou uma tecla por último, até 5 s antes |
-| `{"t":"ended","id":…,"system":…,"name":…,"actor":…,"result":…,"files":…}` | Todos |
+| `{"t":"ended","id":…,"system":…,"name":…,"actor":…,"result":…,"files":…}` e, se a saída para a internet não serviu, `exit`, `reason` e `status` | Todos |
 
 | Da página para o servidor | Efeito |
 | --- | --- |
@@ -184,7 +198,7 @@ A página abre um WebSocket em `/ws`. Mensagens de texto são JSON com o campo `
 - **A situação vai agrupada.** Várias mudanças em 40 ms viram um envio só.
 - **Corpo grande demais é lido até o fim e descartado.** Assim a recusa `too_large` chega a quem pediu, em vez de a conexão cair no meio.
 - **`close` não espera para sempre.** Se o navegador demorar mais de 15 s para fechar, a resposta sai e o fechamento continua.
-- **Mudança de cadastro avisa todas as páginas.** Depois de qualquer `POST` em `/api/systems`, a situação é reenviada.
+- **Mudança de cadastro avisa todas as páginas.** Depois de qualquer `POST` em `/api/systems` ou em `/api/exits`, a situação é reenviada.
 - **Um texto copiado no site vai para uma pessoa só** (`hand`). Várias podem estar vendo a tela, e a cópia tomaria a área de transferência de todas. Passados 5 s sem ninguém mexer, ela não vai para ninguém: quem copiou foi o próprio site ou uma IA, que recebe o texto na resposta do comando.
 - **O arquivo recebido vai direto para o disco.** Ele não passa pela memória do servidor. O teto é conferido duas vezes: pelo tamanho anunciado, antes de gravar, e pelo que chega de fato, porque um envio em pedaços não anuncia o tamanho. O teto vale para a soma do que já foi enviado nesta abertura.
 - **A recusa de um arquivo só sai depois que o pedaço gravado foi apagado.** Quem recebe `too_large` pode contar que nada ficou no disco. O resto do envio é lido e jogado fora, para a resposta chegar a quem mandou.

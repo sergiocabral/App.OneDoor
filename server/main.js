@@ -13,6 +13,7 @@ const { createSecrets } = require('./secret');
 const machine = require('./machine');
 const place = require('./place');
 const { sweep } = require('./leftovers');
+const { reach } = require('./exits');
 
 const env = process.env;
 const DATA = place.data;
@@ -112,6 +113,8 @@ const STATUS = {
   login_unknown: 409,
   login_not_saved: 409,
   login_pending: 409,
+  exit_in_use: 409,
+  exit_down: 409,
   not_ready: 409,
   ambiguous: 409,
   dialog_open: 409,
@@ -146,6 +149,7 @@ function publicSystem(s) {
     name: s.name,
     url: s.url,
     types: s.types,
+    exit: s.exit,
     state: s.state,
     asks: s.asks,
     openedAt: s.openedAt,
@@ -162,6 +166,7 @@ function state() {
     version: VERSION,
     systems: store.systems().map(publicSystem),
     types: store.types(),
+    exits: store.exits(),
     opening: queue.current(),
     waiting: queue.waiting(),
     watching,
@@ -374,6 +379,22 @@ const routes = [
     if (!store.system(id)) throw new Refusal('not_found');
     return { login: logins[match[2]](Number(id)) };
   }],
+  // Saídas para a internet que um sistema pode usar no lugar da desta máquina.
+  ['GET', /^\/api\/exits$/, ({ url }) => ({ exits: store.exits(url.searchParams.get('name')) })],
+  ['POST', /^\/api\/exits$/, ({ body }) => ({ exit: store.addExit(body) })],
+  ['POST', /^\/api\/exits\/(\d+)$/, ({ id, body }) => ({ exit: store.updateExit(id, body) })],
+  ['POST', /^\/api\/exits\/(\d+)\/delete$/, ({ id }) => {
+    store.removeExit(id);
+    return { ok: true };
+  }],
+  // Pergunta à saída se ela responde e, com um sistema que a usa, se ela chega ao site dele.
+  ['POST', /^\/api\/exits\/(\d+)\/check$/, async ({ id }) => {
+    const exit = store.exit(id);
+    if (!exit) throw new Refusal('not_found');
+    const system = store.systems().find((s) => s.exit === exit.name);
+    await reach(exit, system && system.url);
+    return { ok: true, exit: exit.name, reached: system ? system.name : null };
+  }],
   ['GET', /^\/api\/settings$/, () => ({ settings: mailer.view() })],
   ['POST', /^\/api\/settings$/, async ({ body }) => ({ settings: await mailer.save(body) })],
   ['POST', /^\/api\/settings\/test$/, async ({ body }) => ({ sent: (await mailer.test(body.to)).to })],
@@ -461,7 +482,7 @@ async function handle(req, res, source) {
       if (res.writableEnded) return;
       const result = await run({ req, url, body, source, match, id: match[1] });
       // Mudança de cadastro também atualiza quem está com a página aberta.
-      if (method === 'POST' && url.pathname.startsWith('/api/systems')) announce();
+      if (method === 'POST' && /^\/api\/(systems|exits)\b/.test(url.pathname)) announce();
       if (result && result[RAW]) return sendFile(res, result[RAW]);
       return send(res, 200, result);
     }

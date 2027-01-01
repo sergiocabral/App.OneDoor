@@ -157,6 +157,25 @@ Se a IA roda no próprio servidor, em outra conta, o caminho é `sudo -iu onedoo
 
 **Quem tem esse acesso usa todos os logins,** sem confirmação. Dê uma chave a cada IA, para poder tirar uma sem mexer nas outras.
 
+## 7. Sair por uma VPN
+
+É opcional. Os sites veem o endereço de internet do servidor. Alguns só atendem quem está em certo país, e outros recusam endereços de servidor. Um sistema pode sair por um proxy, e os outros continuam como estão. O proxy pode ser:
+
+- **O de uma VPN no próprio servidor.** Vários programas de VPN oferecem um, HTTP ou SOCKS5, também em um contêiner.
+- **Outra máquina sua, por SSH.** Enquanto `ssh -N -D 127.0.0.1:1080 sua-conta@outra-maquina` estiver no ar, `socks5://127.0.0.1:1080` leva os sites a ver o endereço dela. Para valer sempre, ponha o comando em um serviço do systemd.
+
+**Deixe a porta do proxy só em `127.0.0.1`.** A One Door não manda senha a ele. Com a porta aberta para a internet, qualquer pessoa sairia por ali.
+
+Cadastre a saída e escolha quem passa por ela, na página ou no terminal:
+
+```bash
+sudo -iu onedoor onedoor exits add --name VPN --url http://127.0.0.1:8888
+sudo -iu onedoor onedoor edit 3 --exit VPN
+sudo -iu onedoor onedoor exits check VPN
+```
+
+Se a saída cair, o sistema não abre. O [guia da página](./page.md) explica o resto.
+
 ## Manter
 
 **Ver o que aconteceu**

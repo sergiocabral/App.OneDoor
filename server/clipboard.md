@@ -17,7 +17,7 @@ Se a preparação falhar ou passar de 20 s (`PATIENCE`), a abertura segue sem el
 
 ## Como funciona
 
-Só uma página com permissão lê a área de transferência, e nenhum site tem essa permissão. Quem tem é a aba escondida, em um endereço que só existe ali dentro (`http://onedoor.localhost/`): o pedido é atendido pelo próprio processo. Um nome terminado em `localhost` é sempre a própria máquina, e o navegador nem o procura na rede ou no proxy.
+Só uma página com permissão lê a área de transferência, e nenhum site tem essa permissão. Quem tem é a aba escondida, em um endereço que só existe ali dentro (`http://onedoor.localhost/`): o pedido é atendido pelo próprio processo. Um nome terminado em `localhost` é sempre a própria máquina, e o navegador nem o procura na rede ou no proxy dela. Por uma [saída](./exits.md) escolhida para o sistema ele procuraria: o processo da abertura deixa esse nome (`HOST`) de fora dela.
 
 1. `write` pede à aba que grave o texto (`navigator.clipboard.writeText`).
 2. Quando a área de transferência muda, o navegador avisa a aba com o evento `clipboardchange`. Ela lê o texto e o entrega.

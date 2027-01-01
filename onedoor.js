@@ -29,8 +29,10 @@ This machine
 
 Systems
   list [--type TYPE] [--name PIECE]   Registered systems, all or by type and by a piece of the name.
-  add --name NAME --url URL [--types a,b]
-  edit SYSTEM [--name NAME] [--url URL] [--types a,b]
+  add --name NAME --url URL [--types a,b] [--exit EXIT]
+  edit SYSTEM [--name NAME] [--url URL] [--types a,b] [--exit EXIT | --no-exit]
+                                      --exit chooses by where the system reaches the internet, from the next opening on.
+                                      --no-exit goes back to the way this machine goes.
   remove SYSTEM                       Delete the system and its saved login.
   forget SYSTEM                       Erase only the saved login, with the user and password if they are kept.
   login SYSTEM [--stdin | --forget | --resume]
@@ -42,6 +44,13 @@ Systems
   note SYSTEM [TEXT] [--stdin] [--remove N]
                                       Without TEXT, the notes of the system. With TEXT, one more note: what you
                                       learned about the system, so that nobody has to find it out again.
+  exits [list]                        The other ways to the internet that a system can use, like the proxy of a VPN of
+                                      this machine, and the systems that go through each one.
+  exits add --name NAME --url http://HOST:PORT
+  exits edit EXIT [--name NAME] [--url URL]
+                                      The address of a proxy, http:// or socks5://, without user and password.
+  exits check EXIT                    Ask it now whether it answers and reaches the site of a system that uses it.
+  exits remove EXIT                   Refused while a system uses it.
 
 Opening
   open SYSTEM [--wait] [--keep] [--timeout SECONDS]
@@ -136,7 +145,18 @@ const HINTS = {
   login_unknown: 'One Door has not seen how to sign in there yet. Somebody signs in once with a user and a password, and then it knows the fields.',
   login_not_saved: 'There is no user and password saved for this system. See: onedoor login SYSTEM',
   login_password_required: 'The line of the password was empty and there is no password saved yet.',
+  exit_unknown: 'There is no such exit. See them with: onedoor exits',
+  exit_ambiguous: 'More than one exit matches. Use the number from: onedoor exits',
+  exit_in_use: 'These systems go through it. Change the exit of each one first, with: onedoor edit SYSTEM --exit EXIT, or --no-exit',
 };
+// Por que uma saída para a internet não serviu, e o que fazer quando um sistema não abriu por causa dela.
+const EXIT = {
+  silent: 'The exit did not answer: the VPN or the proxy may be off, or the address may be wrong.',
+  protocol: 'What answers at the address of the exit is not a proxy of that kind: the port may be wrong, or it takes socks5:// instead of http://, or the other way around.',
+  login: 'The exit asks for a user and a password, and One Door does not use them.',
+  site: 'The exit answered, but it did not reach the site.',
+};
+const STAY = 'One Door never goes another way by itself. Try again in a minute. If it goes on, tell the person. Change the exit of a system only if the person asks.';
 // Como foi a entrada com o usuário e a senha guardados, quando ela não resolveu.
 const SIGNIN = {
   refused: 'The site refused the saved user and password, and One Door will not present them again until somebody saves new ones.',
@@ -232,7 +252,7 @@ function decode(bytes) {
 }
 
 function refusal(body, extra = {}) {
-  const hint = HINTS[body && body.error];
+  const hint = body && body.error === 'exit_down' ? EXIT[body.reason] : HINTS[body && body.error];
   return { code: 1, body: { ...body, ...extra, ...(hint ? { hint } : {}) } };
 }
 const answer = (reply, shape) => (reply.status === 200 ? { code: 0, body: shape ? shape(reply.body) : reply.body } : refusal(reply.body));
@@ -259,6 +279,17 @@ async function systemId(text) {
   throw refused(systems.length ? { error: 'ambiguous', matches: systems.map((s) => s.name) } : { error: 'not_found' });
 }
 
+// Saída para a internet, do mesmo jeito: pelo número ou por um pedaço do nome.
+async function exitOf(text) {
+  if (!text) throw usage('Say which exit: its number or a piece of its name. See: onedoor exits');
+  const number = /^\d+$/.test(text);
+  const known = await get('/api/exits' + (number ? '' : query({ name: text })));
+  if (known.status !== 200) throw refused(known.body);
+  const found = known.body.exits.filter((exit) => !number || exit.id === Number(text));
+  if (found.length === 1) return found[0];
+  throw refused(found.length ? { error: 'exit_ambiguous', matches: found.map((exit) => exit.name) } : { error: 'exit_unknown' });
+}
+
 // Abertura pelo número. "current" é a que estiver aberta agora, seja de quem for.
 async function openingId(text) {
   if (/^\d+$/.test(text)) return Number(text);
@@ -273,7 +304,7 @@ async function openingId(text) {
 const NEWS = {
   entered: 'The login fell during the use and One Door signed in again. The page is another one: take a new snapshot. If this happens after "goto" or "reload", this site drops the login when the page reloads: go through its menus.',
   lost: (id) => `The login fell during the use. If the page asks for a login, run: onedoor down ${id}`,
-  refused: 'The site turned a request of the page away. If it does not go on, the site may be blocking the internet address of this machine.',
+  refused: 'The site turned a request of the page away. If it does not go on, the site may be blocking the internet address that this system goes out from.',
 };
 function news(id, happened = []) {
   const { login, signin } = happened.findLast((entry) => entry.login) || {};
@@ -348,19 +379,24 @@ const COMMANDS = {
   version: { run: async () => answer(await get('/api/version')) },
 
   add: {
-    options: { name: text, url: text, types: text },
+    options: { name: text, url: text, types: text, exit: text },
     run: async ({ values }) => {
       if (!values.name || !values.url) throw usage('add takes --name and --url.');
-      return answer(await post('/api/systems', { name: values.name, url: values.url, types: values.types || '' }));
+      const body = { name: values.name, url: values.url, types: values.types || '' };
+      if (values.exit !== undefined) body.exit = (await exitOf(values.exit)).name;
+      return answer(await post('/api/systems', body));
     },
   },
   edit: {
-    options: { name: text, url: text, types: text },
+    options: { name: text, url: text, types: text, exit: text, 'no-exit': flag },
     positionals: 1,
     run: async ({ values, positionals }) => {
+      if (values.exit !== undefined && values['no-exit']) throw usage('edit takes --exit or --no-exit, not both.');
       const body = {};
       for (const key of ['name', 'url', 'types']) if (values[key] !== undefined) body[key] = values[key];
-      if (!Object.keys(body).length) throw usage('edit takes at least one of --name, --url and --types.');
+      if (values['no-exit']) body.exit = '';
+      if (values.exit !== undefined) body.exit = (await exitOf(values.exit)).name;
+      if (!Object.keys(body).length) throw usage('edit takes at least one of --name, --url, --types, --exit and --no-exit.');
       return answer(await post(`/api/systems/${await systemId(positionals[0])}`, body));
     },
   },
@@ -395,6 +431,24 @@ const COMMANDS = {
       const note = values.stdin ? await stdin() : positionals[1];
       if (note === undefined) return answer(await get(`/api/systems/${id}/notes`));
       return answer(await post(`/api/systems/${id}/notes`, { text: note }));
+    },
+  },
+  exits: {
+    options: { name: text, url: text },
+    positionals: [0, 2],
+    run: async ({ values, positionals }) => {
+      const [what = 'list', which] = positionals;
+      const given = Object.keys(values).length > 0;
+      if (what === 'list' && which === undefined && !given) return answer(await get('/api/exits'));
+      if (what === 'add' && which === undefined) {
+        if (!values.name || !values.url) throw usage('exits add takes --name and --url.');
+        return answer(await post('/api/exits', values));
+      }
+      if (!['edit', 'check', 'remove'].includes(what)) throw usage('exits takes list, add, edit, check or remove. Only the last three say which exit.');
+      if ((what === 'edit') !== given) throw usage(given ? 'Only exits add and exits edit take --name and --url.' : 'exits edit takes at least one of --name and --url.');
+      const { id } = await exitOf(which);
+      const action = { edit: '', check: '/check', remove: '/delete' }[what];
+      return answer(await post(`/api/exits/${id}${action}`, values));
     },
   },
 
@@ -432,8 +486,9 @@ const COMMANDS = {
       if (opening.state === 'closed') {
         // As anotações vêm também aqui: elas podem dizer o que fazer com a tela de login daquele site.
         const error = opening.result === 'login_required' ? 'login_required' : 'not_opened';
-        const reply = refusal({ error, result: opening.result, system: opening.name, ...extras(opening), notes });
-        const hint = tell(opening.mail, [SIGNIN[opening.signin], reply.body.hint].filter(Boolean).join(' '));
+        const { exit, reason, status } = opening;
+        const reply = refusal({ error, result: opening.result, system: opening.name, ...(reason ? { exit, reason, status } : {}), ...extras(opening), notes });
+        const hint = tell(opening.mail, [SIGNIN[opening.signin], reason && `${EXIT[reason]} ${STAY}`, reply.body.hint].filter(Boolean).join(' '));
         if (hint) reply.body.hint = hint;
         return reply;
       }

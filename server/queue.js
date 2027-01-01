@@ -8,6 +8,7 @@ const { Refusal } = require('./store');
 const { covers } = require('./signin');
 const { fileName } = require('./operate');
 const { sweep } = require('./leftovers');
+const { reach } = require('./exits');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // Para o log: o código da falha e, quando existe, o motivo.
@@ -22,6 +23,8 @@ const FALLS = { times: 3, within: 600000 };
 const PATIENCE = 60000;
 // Avisos que somem sozinhos depois de alguns segundos.
 const PASSING = new Set(['saved', 'saved_asks', 'already_in', 'back_in', 'signed_alone']);
+// Falhas de quem ainda está abrindo que têm um nome próprio. As outras são "start_failed".
+const NAMED = new Set(['not_found', 'exit_down']);
 // Aviso de login caído que não saiu por escolha ou por falta de configuração, e não por defeito.
 const UNSENT = {
   no_recipients: { result: 'off', cause: 'nobody is set to receive the notices' },
@@ -32,7 +35,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   const events = new EventEmitter();
   events.setMaxListeners(0);
   const waiting = [];
-  const recent = new Map(); // o que só se sabe de uma abertura que já terminou: se o aviso saiu
+  const recent = new Map(); // o que só se sabe de uma abertura que já terminou: se o aviso saiu, e a saída que não serviu
   const alerting = new Map(); // avisos em andamento, para dois pedidos não virarem dois e-mails
   let current = null;
   let watchers = 0;
@@ -50,6 +53,8 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       name: system.name,
       actor,
       keep: actor === 'ai' && !!keep, // a IA pediu para ficar com a tela mesmo se o login tiver caído
+      exit: null, // por onde ela sai, quando não é pelo caminho desta máquina
+      lost: null, // por que essa saída não serviu
       mail: null, // o que houve com o aviso de login caído
       signin: null, // como terminou a entrada com a senha guardada
       signedAt: 0, // e quando
@@ -106,6 +111,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       system: o.system,
       name: o.name,
       actor: o.actor,
+      exit: o.exit && o.exit.name,
       state: o.state,
       since: o.startedAt,
       note: o.note,
@@ -179,6 +185,8 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     try {
       const system = store.system(o.system);
       if (!system) throw new Refusal('not_found');
+      // Vale até o fim da abertura: se alguém trocar a saída no meio, a troca fica para a próxima.
+      o.exit = store.exitOf(system.id);
       await start(o, system, 'open');
       store.started(o.id, system.id);
       o.startedAt = now();
@@ -197,12 +205,23 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       o.deciding = false;
       // Processo que morreu: quem decide o motivo (memória ou falha) é o aviso de saída dele.
       if (o.ending || error.code === 'driver_gone') return;
-      log(`opening ${o.id} failed: ${why(error)}`);
-      finish(o, error.code === 'not_found' ? error.code : 'start_failed');
+      fail(o, error, 'failed');
     }
   }
 
+  // Uma abertura que não conseguiu ligar o navegador, no começo ou ao reabrir para o teste. Devolve como ela terminou.
+  function fail(o, error, when) {
+    const result = NAMED.has(error.code) ? error.code : 'start_failed';
+    if (result === 'exit_down') o.lost = error.extra;
+    log(`opening ${o.id} ${when}: ${why(error)}${o.lost ? ` (${Object.values(o.lost).join(' ')})` : ''}`);
+    finish(o, result);
+    return result;
+  }
+
   async function start(o, system, state) {
+    // A saída escolhida serve? Sem ela o sistema não abre. Ir por outro caminho mostraria ao site um endereço que ninguém
+    // escolheu, e quem está usando não saberia.
+    if (o.exit) await reach(o.exit, system.url);
     fs.mkdirSync(profileOf(system.id), { recursive: true, mode: 0o700 });
     await erase(tempOf(o.id));
     // Alguém pode ter fechado enquanto a pasta era limpa. Um navegador ligado agora ficaria sem dono.
@@ -228,6 +247,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
         profile: profileOf(system.id),
         cookies: cookiesOf(system.id),
         url: system.url,
+        exit: o.exit && o.exit.url,
         tmp: tempOf(o.id),
         // O cache do navegador guarda cópia do que passou pela tela, até de um PDF. Fica com os arquivos e some com eles.
         cache: path.join(tempOf(o.id), 'cache'),
@@ -664,11 +684,8 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       o.retest = await o.driver.call('settle', { max: limits.settleMs }, limits.settleMs + 15000);
     } catch (error) {
       o.restarting = false;
-      if (!o.ending && error.code !== 'driver_gone') {
-        log(`opening ${o.id} failed while testing: ${why(error)}`);
-        finish(o, 'start_failed');
-      }
-      throw new Refusal('start_failed');
+      const result = !o.ending && error.code !== 'driver_gone' ? fail(o, error, 'failed while testing') : 'start_failed';
+      throw new Refusal(result, o.lost);
     }
     if (o.ending) return view(o);
     const outside = [...entrances(o, o.signed), ...system.outside];
@@ -783,7 +800,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
         used = await o.driver.stop();
       }
       store.ended(o.id, result, used.peakMb);
-      recent.set(o.id, { mail: o.mail, signin: o.signin });
+      recent.set(o.id, { mail: o.mail, signin: o.signin, ...o.lost });
       if (recent.size > 50) recent.delete(recent.keys().next().value);
       const files = keeping(o);
       const erased = await erase(tempOf(o.id));
@@ -794,7 +811,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       o.result = result;
       log(`opening ${o.id} (${o.name}) ended: ${result}${used.peakMb ? `, peak ${used.peakMb} MB` : ''}`);
       // Quem usava fica sabendo que os arquivos saíram do disco, e só quando saíram mesmo.
-      events.emit('ended', { id: o.id, system: o.system, name: o.name, actor: o.actor, result, files: erased ? files : 0 });
+      events.emit('ended', { id: o.id, system: o.system, name: o.name, actor: o.actor, result, files: erased ? files : 0, ...o.lost });
       changed();
       next();
     })();

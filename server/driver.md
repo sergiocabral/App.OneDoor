@@ -8,7 +8,7 @@ Este arquivo serve a quem vê a tela. Outros seis rodam dentro deste mesmo proce
 
 | Comando | Argumentos | O que faz |
 | --- | --- | --- |
-| `start` | `id`, `profile`, `cookies`, `url`, `tmp`, `cache`, `view`, `filesMb` | Abre o Chromium e começa a carregar o endereço |
+| `start` | `id`, `profile`, `cookies`, `url`, `exit`, `tmp`, `cache`, `view`, `filesMb` | Abre o Chromium e começa a carregar o endereço |
 | `settle` | `max` | Espera a página parar de mudar e devolve a leitura da tela |
 | `steady` | | Devolve a leitura da tela depois que os pedidos de rede do site terminam, por no máximo 8 s |
 | `capture` | | Devolve a leitura da tela de agora. Com um aviso do site aberto, recusa com `dialog_open` |
@@ -44,6 +44,8 @@ Antes de `start`, só `start` e `stop` são aceitos. Um `start` que falha respon
 - Perfil persistente do sistema, sem janela, com o isolamento de cada site ligado (sandbox) e a página em 1366 x 768. É o navegador inteiro, o mesmo que abre com janela, e não a versão reduzida para automação. Como ele chega à máquina está em [browser.md](./browser.md).
 - Idioma `pt-BR` e o fuso horário da máquina. A variável `TZ`, se existir, vale mais.
 - O navegador segue o proxy da máquina: o das configurações do sistema ou o das variáveis `http_proxy`, `https_proxy`, `all_proxy`, `no_proxy` e `auto_proxy`.
+- Com uma [saída para a internet](./exits.md) (`exit`), ele vai só por ela (`through`). O proxy da máquina deixa de valer, e até um endereço desta máquina é pedido à saída. A única exceção é o endereço da aba escondida, que não sai daqui.
+- Uma chamada de voz ou de vídeo procura o caminho mais curto, por fora do proxy, e mostraria ao site o endereço verdadeiro da máquina. Com uma saída, `--webrtc-ip-handling-policy=disable_non_proxied_udp` proíbe, e a chamada pode não funcionar. O Chromium ignora em silêncio uma opção que não conhece, e o nome desta já mudou: um teste conta os pacotes que saem.
 - Sem a marca de automação: o site vê um Chrome comum do sistema em que a One Door roda. O nome do navegador é trocado em dois lugares, porque um só não basta: a opção `--user-agent` vale para os processos de fundo do site, e `Emulation.setUserAgentOverride`, em cada aba, completa os detalhes que o site pode pedir (`userAgentData`). A versão é a do navegador de verdade, lida do Playwright.
 - As partes que o Chromium desenha na página, como a ordem de uma data e o aviso de campo obrigatório, saem em português. Os recursos que dependem de uma janela do navegador ficam desligados. A lista e os motivos estão em [native.md](./native.md).
 - Cache de disco na pasta temporária da abertura (`job.cache`), com limite de 256 MiB. Ele some com ela.

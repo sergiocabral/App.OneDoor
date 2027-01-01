@@ -84,7 +84,24 @@ Em **Configurações**:
 - **Endereço desta página.** Vai no aviso, para a pessoa saber onde entrar. Em um servidor, é também o endereço que a One Door passa a aceitar.
 - **Servidor de envio.** Servidor, porta, usuário e senha do seu provedor de e-mail. A senha fica cifrada e não aparece de novo. Para trocar o servidor ou o usuário, informe a senha outra vez.
 - **Enviar teste.** Salva e manda uma mensagem de teste a quem recebe os avisos. O resultado aparece na própria janela.
+- **Saídas para a internet.** Está em **Sair por uma VPN**, logo abaixo.
 - **Seus dados.** A pasta em que ficam os logins, as senhas guardadas e as anotações, no computador em que a One Door roda. É só para saber: por aqui ela não muda.
+
+## Sair por uma VPN
+
+O site vê o endereço de internet da máquina da One Door. Se ele só atende quem está em outro lugar, e essa máquina tem uma VPN que oferece um proxy, o sistema pode sair por ela:
+
+1. Em **Configurações**, no bloco **Saídas para a internet**, dê um nome e informe o endereço do proxy. Ele se parece com `http://127.0.0.1:8888` ou `socks5://127.0.0.1:1080`. Ao adicionar, a One Door já pergunta se ele responde, e **Testar** pergunta de novo.
+2. Em **Configurar**, no sistema, escolha em **Saída para a internet** por onde ele sai. Dá para escolher também ao adicionar o sistema.
+
+Na lista, a marca **Sai por…** mostra a saída de cada sistema. Os que não têm marca saem pela máquina, como antes.
+
+- **A One Door não liga a VPN.** Ela só conhece o endereço. O [guia do servidor](./server.md) mostra de onde vem um proxy desses.
+- **Se a saída não responder, o sistema não abre,** e a página diz por quê. Ele nunca vai por outro caminho sozinho.
+- **A troca vale na próxima vez que o sistema abrir.** O site passa a ver outro endereço e pode pedir login de novo.
+- **Uma saída em uso não é excluída.** A página diz quais sistemas saem por ela.
+- **Um proxy que pede usuário e senha não serve.**
+- **Use só uma saída em que você confia.** Quem cuida dela fica sabendo quais sites você abre. Em um site que começa com `http://`, sem o cadeado, pode ver e mudar tudo o que passa.
 
 ## Um por vez
 
@@ -98,8 +115,9 @@ Em **Configurar**, **Esquecer login** apaga também o resto daquele sistema.
 
 ## Quando algo não dá certo
 
-- **"O site recusou um pedido desta tela."** O site abriu, mas negou algo que você enviou por ele, e a tela costuma ficar parada. Se continuar, ele pode estar bloqueando o endereço de internet desta máquina, ou o navegador.
-- **O site não abre.** O aviso traz o motivo. O navegador da One Door segue a rede e o proxy da máquina em que ela roda.
+- **"O site recusou um pedido desta tela."** O site abriu, mas negou algo que você enviou por ele, e a tela costuma ficar parada. Se continuar, ele pode estar bloqueando o navegador ou o endereço de internet por onde o sistema sai.
+- **O site não abre.** O aviso traz o motivo. O navegador da One Door segue a rede e o proxy da máquina em que ela roda, a não ser que o sistema tenha uma saída escolhida.
+- **O sistema não abre, e o aviso fala da saída.** Ela não respondeu ou não chegou ao site. Confira se a VPN está ligada e use **Testar**, em **Configurações**. Se ela não vai voltar, escolha outra em **Configurar**.
 - **Um link não faz nada.** Endereços como `whatsapp://` e `mailto:` abrem um programa instalado, e a tela mostra só o navegador. A página avisa quando o site tenta.
 - **O sistema sempre abre na tela de login, mesmo logo depois de entrar.** Alguns sites mostram a entrada naquele endereço até a quem já entrou. Entre, vá a uma página de dentro, veja o endereço dela no alto da tela e ponha-o em **Configurar**, no lugar do atual. O login guardado continua.
 - **A One Door não reconhece que o login caiu.** Ela precisa da tela de login guardada, o que acontece no primeiro **Já entrei**. Sem ela, fica em dúvida, e quem está usando decide.

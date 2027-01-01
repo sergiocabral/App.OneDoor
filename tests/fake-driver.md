@@ -76,7 +76,7 @@ Qualquer comando com a referência `e404` é recusado com `ref_not_found`. Com u
 
 ## O registro
 
-Com `FAKE_LOG` definido, cada passo vira uma linha JSON nesse arquivo: o início (com a pasta do cache e o tamanho da tela recebidos), cada evento de teclado e mouse e cada pedido de navegação, aba e aviso. O teste lê o arquivo por `server.fake()`, definido em `flow.test.js`, para conferir o que chegou ao processo.
+Com `FAKE_LOG` definido, cada passo vira uma linha JSON nesse arquivo: o início (com a pasta do cache, o tamanho da tela e a saída para a internet recebidos), cada evento de teclado e mouse e cada pedido de navegação, aba e aviso. O teste lê o arquivo por `server.fake()`, definido em `flow.test.js`, para conferir o que chegou ao processo.
 
 O servidor só repassa as variáveis `FAKE_*` ao processo quando `ONEDOOR_DRIVER` está definido.
 

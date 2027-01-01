@@ -27,8 +27,10 @@ This machine
 
 Systems
   list [--type TYPE] [--name PIECE]   Registered systems, all or by type and by a piece of the name.
-  add --name NAME --url URL [--types a,b]
-  edit SYSTEM [--name NAME] [--url URL] [--types a,b]
+  add --name NAME --url URL [--types a,b] [--exit EXIT]
+  edit SYSTEM [--name NAME] [--url URL] [--types a,b] [--exit EXIT | --no-exit]
+                                      --exit chooses by where the system reaches the internet, from the next opening on.
+                                      --no-exit goes back to the way this machine goes.
   remove SYSTEM                       Delete the system and its saved login.
   forget SYSTEM                       Erase only the saved login, with the user and password if they are kept.
   login SYSTEM [--stdin | --forget | --resume]
@@ -40,6 +42,13 @@ Systems
   note SYSTEM [TEXT] [--stdin] [--remove N]
                                       Without TEXT, the notes of the system. With TEXT, one more note: what you
                                       learned about the system, so that nobody has to find it out again.
+  exits [list]                        The other ways to the internet that a system can use, like the proxy of a VPN of
+                                      this machine, and the systems that go through each one.
+  exits add --name NAME --url http://HOST:PORT
+  exits edit EXIT [--name NAME] [--url URL]
+                                      The address of a proxy, http:// or socks5://, without user and password.
+  exits check EXIT                    Ask it now whether it answers and reaches the site of a system that uses it.
+  exits remove EXIT                   Refused while a system uses it.
 
 Opening
   open SYSTEM [--wait] [--keep] [--timeout SECONDS]
@@ -161,7 +170,7 @@ Só um sistema fica aberto por vez na máquina, e pessoas usam a mesma fila. Por
 | Campo | Conteúdo |
 | --- | --- |
 | `opening` | O número da abertura, para os outros comandos |
-| `system` | O cadastro, como em `list`: `id`, `name`, `url`, `types`, `state` e os demais campos |
+| `system` | O cadastro, como em `list`: `id`, `name`, `url`, `types`, `state`, `exit` (por onde ele vai à internet, ou `null` pelo caminho da máquina) e os demais campos |
 | `verdict` | `inside`, `unsure` ou, só com `--keep`, `outside` |
 | `url` | Onde a página está |
 | `dialog` | Só quando o site abriu com um aviso na frente. É preciso responder antes de qualquer outra coisa |
@@ -305,7 +314,7 @@ O formato da leitura e os detalhes de cada comando estão no [manual da operaç�
 
 **Confira o efeito de cada ação com outra leitura.** `click` e `press` respondem quando o site recebeu o comando, e o site pode não fazer nada com ele. Se a página não mudou, veja a imagem com `screenshot`, tente `press ABERTURA Enter --ref REF` ou abra a mesma página em outra aba, com `tabs ABERTURA --new ENDEREÇO`.
 
-Cada resposta diz onde a página ficou (`url`, `title`, `tabs`) e o que aconteceu durante o comando, em `happened`: um aviso do site, uma aba nova, um download, um pedido de arquivo. Quem não vê a tela fica sabendo por ali. O que o site manda imprimir aparece como um download em PDF. O texto que um botão **Copiar** do site copia aparece em `copied`. Um campo obrigatório que ficou em branco aparece como `field`, com o motivo. Um link que abriria um aplicativo do aparelho, como `whatsapp://`, aparece como `app` e não leva a lugar nenhum: procure na página o caminho pelo navegador. Um envio que o site recusou aparece como `refused`, com o nome do endereço e o código, se houver: a tela costuma ficar parada, e o site pode estar bloqueando o endereço de internet desta máquina.
+Cada resposta diz onde a página ficou (`url`, `title`, `tabs`) e o que aconteceu durante o comando, em `happened`: um aviso do site, uma aba nova, um download, um pedido de arquivo. Quem não vê a tela fica sabendo por ali. O que o site manda imprimir aparece como um download em PDF. O texto que um botão **Copiar** do site copia aparece em `copied`. Um campo obrigatório que ficou em branco aparece como `field`, com o motivo. Um link que abriria um aplicativo do aparelho, como `whatsapp://`, aparece como `app` e não leva a lugar nenhum: procure na página o caminho pelo navegador. Um envio que o site recusou aparece como `refused`, com o nome do endereço e o código, se houver: a tela costuma ficar parada, e o site pode estar bloqueando o endereço de internet por onde o sistema sai.
 
 Um aviso do site (`alert`, `confirm`) trava a página. O comando que o provocou responde `interrupted: true`, com o aviso em `dialog`, e os comandos seguintes são recusados com `dialog_open` até alguém responder com `onedoor dialog`.
 
@@ -325,9 +334,36 @@ Não anote senha, código de acesso nem dado de pessoa. As anotações aparecem 
 
 ## Cadastro e configurações
 
-`add`, `edit`, `remove` e `forget` fazem o mesmo que a página. `remove` apaga o cadastro, o login guardado e as anotações. `forget` apaga só o login guardado. Nos dois casos, o usuário e a senha vão junto.
+`add`, `edit`, `remove` e `forget` fazem o mesmo que a página. Em `add` e `edit`, `--exit` escolhe por onde o sistema vai à internet, como a seção seguinte explica. `remove` apaga o cadastro, o login guardado e as anotações. `forget` apaga só o login guardado. Nos dois casos, o usuário e a senha vão junto.
 
 `settings` mostra quem recebe os avisos e por onde eles saem. `settings set --to ""` esvazia a lista, e os avisos ficam desligados. `settings set` muda o que for informado. `settings check` entra no servidor de envio com o usuário e a senha guardados, sem enviar nada. `settings test` envia a mensagem de teste. A senha do servidor de envio nunca aparece em resposta nenhuma: `password` é só `true` ou `false`. Ela vale para o servidor e o usuário com que foi informada: `settings set --host` ou `--user` com outro valor pede `--password-stdin` no mesmo comando, ou a recusa é `password_required`.
+
+## Saídas para a internet
+
+Um sistema vai à internet pelo caminho da máquina em que a One Door roda. Quando um site só atende quem vem de outro lugar, a pessoa cadastra uma **saída**, que é o endereço de um proxy, como o de uma VPN, e escolhe quais sistemas passam por ela:
+
+```bash
+onedoor exits add --name VPN --url http://127.0.0.1:8888
+onedoor exits check VPN                  # ela responde?
+onedoor edit 3 --exit VPN                # vale a partir da próxima abertura
+onedoor exits                            # todas, com os sistemas que passam por cada uma
+onedoor edit 3 --no-exit                 # volta ao caminho da máquina
+```
+
+A saída é dada pelo número ou por um pedaço do nome. O endereço começa com `http://` ou `socks5://`, termina com a porta e não leva usuário nem senha.
+
+`exits check` pede à saída que chegue ao site do primeiro sistema que passa por ela, e `reached` traz o nome dele. Sem nenhum sistema, confere só se ela responde, e `reached` vem `null`. Se ela não serve, a recusa é `exit_down`:
+
+| `reason` | O que houve |
+| --- | --- |
+| `silent` | Ninguém respondeu. A VPN ou o proxy está fora do ar, ou o endereço está errado |
+| `protocol` | Quem responde ali não é um proxy daquele tipo |
+| `login` | O proxy pede usuário e senha |
+| `site` | O proxy respondeu e não chegou ao site. `status` traz o código que ele deu, se deu algum |
+
+**A mesma pergunta é feita a cada abertura.** Se a saída não serve, o navegador nem é ligado, e `open` responde `not_opened`, com `result: "exit_down"`, `exit`, `reason` e, às vezes, `status`. O sistema nunca vai por outro caminho sozinho.
+
+**Uma IA só troca a saída de um sistema quando a pessoa pede.** Uma saída que caiu ou um site que recusou não é motivo: com a troca, o site passa a ver outro endereço de internet e pode pedir login de novo.
 
 ## Segredos
 
@@ -360,7 +396,7 @@ Uma recusa sai em JSON, com `error` e, quando há o que dizer, `detail` (o motiv
 | --- | --- |
 | `busy` | Outro sistema está aberto. Use `--wait`, ou trabalhe na abertura que já existe |
 | `login_required` | O site pede login, e uma pessoa precisa entrar pela página. `notes` traz as anotações do sistema |
-| `not_opened` | A abertura terminou antes de ficar pronta. `result` diz como: `start_failed`, `crashed`, `memory` e os demais |
+| `not_opened` | A abertura terminou antes de ficar pronta. `result` diz como: `start_failed`, `crashed`, `memory` e os demais. Com `exit_down`, a saída para a internet do sistema não serviu, e `exit` e `reason` dizem qual e por quê |
 | `timeout` | O sistema não abriu no prazo, ou a ação não aconteceu. `detail` diz o que estava no caminho |
 | `opening_closed` | A abertura já terminou. `result` diz como. Abra de novo |
 | `not_ready` | A abertura ainda não aceita comandos. `state` diz em que ponto está. `signing` é a One Door entrando com a senha guardada: tente de novo em alguns segundos |
@@ -368,15 +404,18 @@ Uma recusa sai em JSON, com `error` e, quando há o que dizer, `detail` (o motiv
 | `ref_not_found`, `bad_ref` | A referência não existe mais, ou não tem a forma `e12` ou `f1e12` |
 | `dialog_open` | O site está com um aviso aberto |
 | `ambiguous`, `not_found` | Mais de um sistema combina com o nome, ou nenhum |
-| `load_failed` | A página não carregou. `detail` traz o código `ERR_…` |
+| `load_failed` | A página não carregou. `detail` traz o código `ERR_…`. Os que começam com `ERR_PROXY`, `ERR_TUNNEL` e `ERR_SOCKS` falam da saída do sistema, ou do proxy da máquina, e não do site |
 | `no_file_request`, `no_download`, `download_failed`, `too_large`, `disk_full` | Arquivos: o site não pediu, não baixou, o download falhou, passou do teto, ou falta espaço no disco |
 | `mail_not_configured`, `no_recipients`, `mail_failed` | Mensagem de teste: falta o servidor, falta quem receba (`--to` dá um endereço só para o teste), ou o envio falhou (`reason` diz por quê) |
 | `login_unknown` | Ninguém entrou com usuário e senha naquele sistema ainda, ou não dá para repetir o login. Os campos não são conhecidos |
 | `login_not_saved` | Não há usuário e senha guardados |
 | `login_password_required` | A linha da senha veio vazia, e não há uma guardada |
 | `password_required` | O servidor de envio ou o usuário mudou, e a senha guardada não segue junto. Informe-a com `--password-stdin` |
+| `exit_unknown`, `exit_ambiguous` | Nenhuma saída tem aquele número ou aquele nome, ou mais de uma tem. Veja `onedoor exits` |
+| `exit_in_use` | A saída não é excluída enquanto algum sistema passa por ela. `systems` diz quais |
+| `exit_down` | Em `exits check`, a saída não serviu. `reason` diz por quê |
 
-Os outros códigos estão nos manuais do [servidor](./server/main.md), da [operação](./server/operate.md) e do [envio](./server/mail.md).
+Os outros códigos estão nos manuais do [servidor](./server/main.md), da [operação](./server/operate.md), do [envio](./server/mail.md) e do [banco](./server/store.md).
 
 ## Códigos de saída
 

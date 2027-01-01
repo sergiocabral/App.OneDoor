@@ -58,6 +58,12 @@ const ERRORS = {
   login_unknown: 'A One Door ainda não viu como se entra neste site. Abra o sistema, entre pela tela e clique em Já entrei.',
   login_not_saved: 'Não há usuário e senha guardados para este sistema.',
   login_password_required: 'Informe a senha.',
+  exit_name_required: 'Dê um nome à saída.',
+  exit_name_too_long: 'O nome da saída pode ter até 30 letras.',
+  exit_name_taken: 'Já existe uma saída com esse nome.',
+  exit_url_invalid: 'Esse endereço não parece o de um proxy. Use algo como http://127.0.0.1:8888 ou socks5://127.0.0.1:1080.',
+  exit_url_login: 'A One Door não usa proxy com usuário e senha. Informe o endereço de um que não os peça.',
+  exit_unknown: 'Essa saída não existe mais. Escolha outra.',
   value_invalid: 'Cada campo pode ter até 500 letras.',
   no_download: 'Esse arquivo não está mais disponível.',
   download_failed: 'Esse arquivo não está mais disponível.',
@@ -72,6 +78,13 @@ const MAIL = {
   envelope: 'O servidor recusou o remetente ou um dos endereços.',
   secret: 'A senha guardada não abre mais. Digite a senha de novo e salve.',
   other: 'O envio falhou.',
+};
+// Por que uma saída para a internet não serviu.
+const EXIT = {
+  silent: (name) => `${name} não respondeu. Confira se a VPN ou o proxy está ligado na máquina da One Door e se o endereço está certo.`,
+  protocol: (name) => `No endereço de ${name} não há um proxy desse tipo. Confira a porta e se ele começa com http:// ou socks5://.`,
+  login: (name) => `${name} pede usuário e senha, e a One Door não os usa. Informe um proxy que não os peça.`,
+  site: (name) => `${name} respondeu, mas não chegou ao site.`,
 };
 // Avisos da faixa acima da tela. "good" some sozinho.
 const NOTES = {
@@ -111,7 +124,11 @@ const CANNOT = {
 };
 // Começo de endereço que não é de site, e o que ele abriria em um aparelho comum.
 const APPS = { mailto: 'o programa de e-mail', tel: 'o telefone', sms: 'as mensagens do aparelho', whatsapp: 'o WhatsApp do aparelho' };
-const loadFailed = (detail) => `O site não abriu${detail ? ` (${detail})` : ''}. Confira o endereço em Configurar e clique em Recarregar.`;
+// Com uma saída escolhida, quem falhou pode ter sido ela, e não o site.
+const loadFailed = (detail) =>
+  state.opening && state.opening.exit && /^ERR_(PROXY|TUNNEL|SOCKS)_/.test(detail || '')
+    ? `O site não abriu: a saída ${state.opening.exit} não chegou até ele (${detail}). Espere um instante e clique em Recarregar.`
+    : `O site não abriu${detail ? ` (${detail})` : ''}. Confira o endereço em Configurar e clique em Recarregar.`;
 const NOTICES = {
   load_failed: loadFailed,
   file_asked: () => 'O site pediu um arquivo. Clique em Arquivos para enviar.',
@@ -124,7 +141,7 @@ const NOTICES = {
   app_link: (scheme) => `O site tentou abrir ${APPS[scheme] || 'um aplicativo do aparelho'}. Aqui só funciona o que abre no navegador.`,
   field_invalid: (text) => text,
   site_said: (text) => (text ? `O site disse: ${text}` : ''),
-  site_refused: (status) => `O site recusou um pedido desta tela${status ? ` (${status})` : ''}. Se continuar, ele pode estar bloqueando o endereço de internet da máquina da One Door.`,
+  site_refused: (status) => `O site recusou um pedido desta tela${status ? ` (${status})` : ''}. Se continuar, ele pode estar bloqueando o endereço de internet ${state.opening && state.opening.exit ? `da saída ${state.opening.exit}` : 'da máquina da One Door'}.`,
 };
 const ENDED = {
   closed: (name) => [`${name} foi fechado.`, ''],
@@ -133,6 +150,10 @@ const ENDED = {
   memory: (name) => [`${name} passou do limite de memória e foi fechado.`, 'bad'],
   crashed: (name) => [`O navegador de ${name} parou de funcionar. Abra de novo.`, 'bad'],
   start_failed: (name) => [`Não deu para abrir ${name}. Tente de novo.`, 'bad'],
+  exit_down: (name, { exit, reason }) => [
+    `${name} não abriu: a saída ${exit} ${{ silent: 'não respondeu', site: 'não chegou ao site' }[reason] || 'não serve como proxy'}. Tente de novo em instantes ou escolha outra em Configurar.`,
+    'bad',
+  ],
   restart: () => ['A One Door foi reiniciada. Abra o sistema de novo.', 'bad'],
   not_found: () => ['O sistema foi excluído.', ''],
   login_required: (name) => [`${name} pediu login e a IA que ia usar fechou o sistema. Abra, entre de novo e clique em Já entrei.`, 'bad'],
@@ -144,6 +165,7 @@ const RESULTS = {
   memory: 'Passou do limite de memória',
   crashed: 'O navegador parou',
   start_failed: 'Não abriu',
+  exit_down: 'A saída para a internet não serviu',
   cancelled: 'Saiu da fila',
   restart: 'A One Door reiniciou',
   not_found: 'Sistema excluído',
@@ -193,6 +215,8 @@ function problem(error) {
   }
   if (error.code === 'address_invalid' && data.address) return `${data.address} não parece um e-mail.`;
   if (error.code === 'too_large' && data.limitMb) return `Os arquivos de uma abertura podem somar até ${data.limitMb} MB.`;
+  if (error.code === 'exit_down') return (EXIT[data.reason] || EXIT.silent)(data.exit);
+  if (error.code === 'exit_in_use') return `Ainda ${data.systems.length > 1 ? 'saem' : 'sai'} por ela: ${data.systems.join(', ')}. Troque a saída em Configurar antes de excluir.`;
   return ERRORS[error.code] || ERRORS.failed;
 }
 
@@ -316,7 +340,7 @@ function finished(end) {
   const mine = watching || own || wanted === end.id;
   if (wanted === end.id) wanted = null;
   if (mine && (!own || end.files) && ENDED[end.result]) {
-    const [text, kind] = ENDED[end.result](end.name);
+    const [text, kind] = ENDED[end.result](end.name, end);
     const files = end.files > 1 ? ' Os arquivos desta abertura foram apagados.' : ' O arquivo desta abertura foi apagado.';
     pendingEnd = { id: end.id, text: text + (end.files ? files : ''), kind };
   }
@@ -335,11 +359,12 @@ function showEnd() {
 // Com o usuário e a senha guardados, e sem falha desde então.
 const alone = ({ login }) => login.saved && !login.paused;
 
-// O que vale para o sistema além do estado do login: os tipos e a entrada automática.
+// O que vale para o sistema além do estado do login: os tipos, a saída para a internet e a entrada automática.
 function chips(system) {
-  const { login, types, asks } = system;
+  const { login, types, asks, exit } = system;
   return [
     ...types.map((type) => h('span', { class: 'chip', text: type })),
+    exit ? h('span', { class: 'chip exit', text: `Sai por ${exit}` }) : null,
     alone(system) && !asks ? h('span', { class: 'chip alone', text: 'Entra sozinha' }) : null,
     login.saved && login.paused ? h('span', { class: 'chip stopped', text: login.paused === 'refused' ? 'Senha recusada' : 'Senha parada' }) : null,
   ].filter(Boolean);
@@ -655,6 +680,17 @@ function systemForm(system) {
     spellcheck: false,
     id: 'f-types',
   });
+  // Só há o que escolher quando alguém cadastrou uma saída em Configurações.
+  const exits = state.exits || [];
+  const exit = exits.length
+    ? h(
+        'select',
+        { id: 'f-exit' },
+        h('option', { value: '', text: 'A da máquina da One Door' }),
+        exits.map((way) => h('option', { value: way.name, text: way.name })),
+      )
+    : null;
+  if (exit && editing) exit.value = system.exit || '';
   const trouble = h('div', { class: 'problem', role: 'alert', hidden: true });
   const save = h('button', { type: 'submit', text: editing ? 'Salvar' : 'Adicionar' });
   const fail = (error) => {
@@ -689,6 +725,15 @@ function systemForm(system) {
       types,
     ),
     known.length ? h('div', { class: 'suggest' }, known) : null,
+    exit
+      ? h(
+          'label',
+          { for: 'f-exit' },
+          'Saída para a internet',
+          h('small', { text: 'Por onde o navegador chega a este site. Uma troca vale na próxima vez que ele abrir, e o site pode pedir login de novo.' }),
+          exit,
+        )
+      : null,
     trouble,
     h(
       'div',
@@ -808,7 +853,7 @@ function systemForm(system) {
       save.disabled = true;
       trouble.hidden = true;
       try {
-        const body = { name: name.value, url: address.value, types: types.value };
+        const body = { name: name.value, url: address.value, types: types.value, ...(exit ? { exit: exit.value } : {}) };
         await api(editing ? `/api/systems/${system.id}` : '/api/systems', body);
         hide();
         flash(
@@ -941,6 +986,7 @@ function showHelp() {
       h('li', {
         text: 'Entrar sozinha: depois de um login com usuário e senha, a One Door oferece guardar os dois. Quando o site pedir login, ela entra sem ajuda. Se ele recusar, ela tenta uma vez só e avisa.',
       }),
+      h('li', { text: 'Sair por uma VPN: cadastre a saída em Configurações e, no Configurar do sistema, escolha por qual delas ele chega ao site.' }),
       h('li', { text: `Um sistema fica aberto por vez. Sem uso por ${Math.round(state.idleSeconds / 60)} minutos, ele fecha sozinho e o login continua guardado.` }),
       h('li', { text: 'Todos que estão nesta página veem e usam a mesma tela.' }),
       h('li', {
@@ -1013,15 +1059,118 @@ async function showHistory() {
   dialog.className = 'wide';
 }
 
+const plain = { autocomplete: 'off', autocapitalize: 'off', spellcheck: false };
+
+// As saídas que um sistema pode usar no lugar da que a máquina da One Door tem. Cada botão vale na hora, sem o Salvar da janela.
+// "keep" é para ele: guarda o que foi digitado aqui e ainda não foi adicionado.
+function exitsZone(exits) {
+  const name = h('input', { type: 'text', id: 's-exit', maxLength: 30, ...plain });
+  const address = h('input', { type: 'text', id: 's-exit-url', placeholder: 'http://127.0.0.1:8888', inputMode: 'url', ...plain });
+  const list = h('div', { class: 'notes' });
+  const trouble = h('div', { class: 'problem', role: 'alert', hidden: true });
+  const done = h('div', { class: 'done', role: 'status', hidden: true });
+  const add = h('button', { type: 'button', class: 'light' });
+  const cancel = h('button', { type: 'button', class: 'link', text: 'Cancelar', onclick: () => edit(null) });
+  let editing = null;
+  function edit(exit) {
+    editing = exit;
+    name.value = exit ? exit.name : '';
+    address.value = exit ? exit.url : '';
+    add.textContent = exit ? 'Salvar saída' : 'Adicionar saída';
+    cancel.hidden = !exit;
+    if (exit) address.focus();
+  }
+  const draw = (found) =>
+    fill(
+      list,
+      found.map((exit) =>
+        h(
+          'div',
+          { class: 'note' },
+          h('p', null, h('strong', { text: exit.name }), ` ${exit.url}`),
+          h(
+            'div',
+            null,
+            h('small', { text: exit.systems.length ? `Usada por ${exit.systems.join(', ')}` : 'Nenhum sistema sai por ela' }),
+            h(
+              'span',
+              null,
+              h('button', { type: 'button', class: 'link', text: 'Testar', onclick: () => run(() => check(exit)) }),
+              h('button', { type: 'button', class: 'link', text: 'Alterar', onclick: () => edit(exit) }),
+              twice(h('button', { type: 'button', class: 'link', text: 'Excluir' }), 'Confirmar', () => run(() => drop(exit))),
+            ),
+          ),
+        ),
+      ),
+    );
+  const refresh = async () => draw((await api('/api/exits')).exits);
+  async function keep() {
+    if (!name.value.trim() && !address.value.trim()) return null;
+    const { exit } = await api(editing ? `/api/exits/${editing.id}` : '/api/exits', { name: name.value, url: address.value });
+    edit(null);
+    await refresh();
+    return exit;
+  }
+  async function check(exit) {
+    const { reached } = await api(`/api/exits/${exit.id}/check`, {});
+    return reached ? `${exit.name} respondeu e chegou ao endereço de ${reached}.` : `${exit.name} respondeu. Agora, no Configurar de cada sistema, escolha quais saem por ela.`;
+  }
+  async function drop(exit) {
+    await api(`/api/exits/${exit.id}/delete`, {});
+    if (editing && editing.id === exit.id) edit(null);
+    await refresh();
+    return `${exit.name} foi excluída.`;
+  }
+  async function run(work) {
+    add.disabled = true;
+    trouble.hidden = done.hidden = true;
+    try {
+      done.textContent = await work();
+      done.hidden = false;
+    } catch (error) {
+      trouble.textContent = problem(error);
+      trouble.hidden = false;
+    }
+    add.disabled = false;
+  }
+  // Sem nada digitado, o servidor diz o que falta.
+  add.addEventListener('click', () => run(async () => check((await keep()) || (await api('/api/exits', {})).exit)));
+  for (const input of [name, address]) {
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      add.click();
+    });
+  }
+  edit(null);
+  draw(exits);
+  const zone = h(
+    'div',
+    { class: 'zone' },
+    h('h3', { text: 'Saídas para a internet' }),
+    h('p', {
+      text: 'Se a máquina da One Door tem uma VPN que oferece um proxy, cadastre o endereço dele aqui. Depois, no Configurar de cada sistema, escolha quais saem por ela. Os outros continuam como estão.',
+    }),
+    list,
+    h('label', { for: 's-exit' }, 'Nome', h('small', { text: 'Como ela aparece em Configurar. Exemplo: VPN Brasil.' }), name),
+    h('label', { for: 's-exit-url' }, 'Endereço do proxy', h('small', { text: 'Começa com http:// ou socks5:// e termina com a porta. Sem usuário e senha.' }), address),
+    trouble,
+    done,
+    h('div', { class: 'buttons' }, add, cancel),
+  );
+  return { zone, keep };
+}
+
 async function showSettings() {
   let settings;
   let folder;
+  let exits;
   try {
-    [{ settings }, { data: folder }] = await Promise.all([api('/api/settings'), api('/api/version')]);
+    [{ settings }, { data: folder }, { exits }] = await Promise.all([api('/api/settings'), api('/api/version'), api('/api/exits')]);
   } catch (error) {
     return flash(problem(error), 'bad');
   }
-  const plain = { autocomplete: 'off', autocapitalize: 'off', spellcheck: false };
+  const ways = exitsZone(exits);
   const to = h('input', { type: 'text', id: 's-to', value: settings.to.join(', '), inputMode: 'email', ...plain });
   const address = h('input', { type: 'text', id: 's-address', value: settings.address || location.origin + '/', inputMode: 'url', ...plain });
   const host = h('input', { type: 'text', id: 's-host', value: settings.host, placeholder: 'smtp.exemplo.com.br', ...plain });
@@ -1075,6 +1224,7 @@ async function showSettings() {
       onsubmit: (event) => {
         event.preventDefault();
         run(async () => {
+          await ways.keep();
           await store();
           hide();
           flash('Configurações salvas.', 'good');
@@ -1100,6 +1250,7 @@ async function showSettings() {
       h('label', { for: 's-password' }, 'Senha', h('small', { text: 'Fica cifrada na máquina da One Door e não aparece de novo.' }), password),
       h('label', { for: 's-from' }, 'Remetente (opcional)', h('small', { text: 'O e-mail que aparece como remetente. Em branco, vale o usuário.' }), from),
     ),
+    ways.zone,
     h(
       'div',
       { class: 'zone' },

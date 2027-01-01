@@ -12,10 +12,10 @@ node --test --test-name-pattern="two people" tests/browser.test.js
 
 | Grupo | Testes | O que usa |
 | --- | --- | --- |
-| `unit` | 30 | Só o Node, sem navegador |
-| `flow` | 36 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
-| `browser` | 31 | O servidor e o Chromium, contra os sites de mentira |
-| `journey` | 8 | O mesmo, mais um Chromium que abre a página da One Door |
+| `unit` | 36 | Só o Node, sem navegador |
+| `flow` | 38 | O servidor, com um processo de abertura de mentira e um servidor de e-mail de mentira |
+| `browser` | 33 | O servidor e o Chromium, contra os sites de mentira |
+| `journey` | 9 | O mesmo, mais um Chromium que abre a página da One Door |
 | `start` | 6 | O programa inteiro, ligado, desligado e removido pelo comando |
 | `cage` | 4 | O servidor e o Chromium, dentro de uma unidade do systemd com teto de memória. Fora dela, são pulados |
 
@@ -58,6 +58,10 @@ Banco, reconhecimento das telas, segredos, e-mail, o texto da leitura e as prefe
 - Cada lado guarda no máximo três exemplos, e um quase igual substitui o anterior.
 - Cada sistema guarda as próprias anotações, com quem escreveu, dentro dos limites de tamanho e de quantidade. Excluir o sistema leva as anotações.
 - O aviso de login caído fica registrado até o login voltar, e esquecer o login também o apaga.
+- Cada sistema escolhe a saída para a internet pelo nome, e um nome que não existe não muda nada no cadastro. Uma saída em uso não é excluída.
+- O endereço de uma saída é só `http://` ou `socks5://`, a máquina e a porta. Usuário, senha e o que diria outra coisa na linha de comando do navegador são recusados.
+- O banco da 1.2, que não conhecia as saídas, abre nesta versão, e aquela versão ainda abre o desta.
+- Uma saída só serve se responder. Uma porta aberta que se cala, um programa que não é proxy, um pedido de senha e um site que ela não alcança têm cada um o seu motivo.
 - Um segredo só abre com a mesma chave e o mesmo nome, e cada cifragem dá um resultado diferente. A chave nasce na primeira senha, fechada para as outras contas, e nunca é trocada. Uma chave estragada ou que falta vira recusa, e não uma chave nova.
 - As configurações do e-mail são conferidas antes de gravar. A senha fica cifrada no banco e não aparece em nenhuma resposta. Fora da própria máquina, a conexão com o servidor de envio é sempre cifrada.
 - A senha guardada não segue para outro servidor nem para outro usuário: a troca sem a senha é recusada e nada muda.
@@ -99,6 +103,8 @@ A fila, a API e a tela compartilhada, com o [processo de mentira](./fake-driver.
 - Um sistema por vez: esperar, trocar, a IA no fim da fila e sem poder trocar, a consulta com espera.
 - Quem some da fila perde a vez, e quem sai por conta própria também.
 - Sem uso, o sistema avisa, aceita **Mais tempo** e depois fecha. Usar a tela conta como uso.
+- A abertura vai pela saída que o sistema tinha no começo dela, também quando o **Já entrei** abre o site de novo. Se a saída não responde, o navegador não é ligado, a abertura termina com `exit_down`, e a página e o histórico ficam sabendo por quê.
+- As saídas pelo comando: cadastrar, alterar, testar, excluir e escolher, pelo número ou por um pedaço do nome. Quando um sistema não abre por causa da saída, a IA recebe o motivo e o aviso de não trocar de caminho por conta própria.
 - As falhas ficam com o motivo certo: navegador que para (`crashed`), início que falha (`start_failed`) e página que não carrega (`load_failed`, sem guardar tela).
 - A fila recusa esquecer ou excluir um sistema em uso e reinicia limpa. **Esquecer login** apaga a pasta do navegador e volta o sistema a `new`.
 - Com usuário e senha guardados, o login caído é resolvido na abertura, para pessoa e para IA, e no meio do uso, quando a IA marca a queda. Durante a tentativa ninguém digita nem opera. Os valores não voltam por nenhuma rota, não ficam legíveis no banco e não vão para o log. **Esquecer login** os leva junto.
@@ -140,6 +146,8 @@ A One Door inteira com o Chromium de verdade, contra os [sites de mentira](./sit
 - Quem chega depois vê a tela como ela está agora, mesmo em uma página parada.
 - Abas abertas pelo site, os botões de navegação, o download e o pedido de arquivo. Uma página grande não trava a abertura.
 - O navegador segue o proxy da máquina (conferido no Linux, onde ele vem de uma variável). Um endereço que não responde mostra o motivo e não vira tela de login. Um site que falha na primeira carga é lido de novo quando volta.
+- Um sistema com uma saída escolhida, HTTP ou SOCKS5, só vai por ela: ela vale mais que o proxy da máquina, e até um endereço desta máquina passa por ali. Quando ela cai, o site não é procurado por nenhum outro caminho. Os outros sistemas continuam como estavam.
+- Uma chamada de voz ou de vídeo não contorna a saída. O teste conta os pacotes que chegam a um endereço da máquina: sem saída, chegam, e com ela, nenhum (conferido no Linux).
 - O navegador só procura o site aberto: nem a aba que cuida de copiar e colar, nem uma senha conhecida de vazamentos digitada na tela levam a outro endereço.
 - O que o Chromium mostraria em uma janela própria acontece na página: uma lista de opções abre, é escolhida pelo ponto da tela, pelo teclado e pela digitação, com ou sem acento. Uma data entra como dia, mês e ano, e uma máscara de CPF reage a cada tecla. Um texto de duas linhas colado vira uma mensagem só. Um endereço de aplicativo, em um link, em outra aba, por código ou em um quadro, não trava a página, e o motivo de um campo recusado aparece em português. O pedido de chave de acesso também não trava. O que o navegador só faria em uma janela dele, como o pagamento, a chave de acesso e a escolha de um aparelho USB, não existe para o site.
 - O que o site imprime vira um PDF: o recibo que toma o lugar da página só na hora de imprimir, a página inteira, uma janela que o site escreve e fecha, um quadro escondido. A figura do recibo vem com o login do site, e o site ouve cada aviso de impressão uma vez. Um PDF aberto no navegador chega igual ao original, pela impressora, pelo Ctrl+P e pelo botão de baixar. O texto de um PDF aberto pode ser copiado. Uma IA vê a impressão e o texto copiado na resposta do comando e fica sabendo quando a aba mostra um PDF.
@@ -166,6 +174,7 @@ O percurso de uma pessoa pela página. Um Chromium sem janela abre a página da 
 - **O que apareceria em outra janela, pela página:** colar duas linhas em uma mensagem, colar um texto maior que o limite e ver o aviso, o botão de copiar do site, baixar o PDF que o site imprimiu, o Ctrl+P que imprime o site e não a página da One Door, logo depois de fechar uma janela, os avisos de aplicativo e de campo obrigatório. No celular, um toque abre a lista e outro escolhe, a data entra pelo teclado do aparelho, e duas linhas coladas por esse teclado são uma mensagem só.
 - **Um clique a caminho quando a imagem se move,** com o mouse e com o dedo: uma faixa some e outra surge no instante do clique, e ele cai no ponto do site em que a pessoa mirou. Um clique dado depois usa a posição nova.
 - **Entrar sozinha, pela página:** a oferta depois do **Já entrei**, o formulário com os nomes do site, o login caído que se resolve sozinho, a senha recusada, a troca da senha guardada ali mesmo, **Configurar** com cada situação, e um site que pede login a cada abertura, com alguém que digita antes de a One Door terminar de ler a tela.
+- **Saídas para a internet, pela página:** sem nenhuma, não há o que escolher. Depois, cadastrar com erro e certo, escolher para um sistema, abrir por ela, mudar o nome, a recusa de excluir a que está em uso, o teste que falha, o sistema que não abre, com o motivo, e voltar ao caminho da máquina.
 - **Fechar, excluir e cair, pela página:** a pergunta antes de fechar com o login pela metade, com as três respostas, os dois cliques para excluir um arquivo e todos, a confirmação no fim, o login que cai com a senha guardada oferecida, e o aviso do envio recusado.
 - **No celular,** os três botões do cabeçalho viram ícones com nome para leitor de tela, e os campos das **Configurações** cabem na largura.
 - **No topo da página,** o nome fica no meio da altura do ícone, no computador e no celular.
