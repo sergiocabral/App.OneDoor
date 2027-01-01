@@ -2,6 +2,7 @@
 // Entrar sozinha: observa quais campos e botões servem para entrar em um site, sem guardar o que foi digitado, e repete
 // esses passos com o usuário e a senha que alguém decidiu guardar. O código não conhece nenhum site.
 const session = require('./session');
+const { reach } = require('./drawn');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const refuse = (code, message) => Object.assign(new Error(message || code), { code });
@@ -40,6 +41,8 @@ function LOOK() {
   const isMark = (el) => el.localName === 'input' && /^(checkbox|radio)$/.test(type(el));
   const isPress = (el) => el.localName === 'button' || (el.localName === 'input' && /^(submit|button|image)$/.test(type(el)));
   const masks = (el) => el.type === 'password' || getComputedStyle(el).webkitTextSecurity !== 'none';
+  // Campo de uma tela desenhada (drawn.js). Ele não tem id nem nome e pode só esconder a senha depois do clique.
+  const isDrawn = (el) => el.getAttribute('data-semantics-role') === 'text-field';
   function shown(el) {
     const box = el.getBoundingClientRect();
     return box.width >= 2 && box.height >= 2 && box.right > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -59,7 +62,7 @@ function LOOK() {
   function beside(el) {
     for (let at = el, up = 0; at && up < 3; at = at.parentElement, up++) {
       for (let near = at.previousSibling; near; near = near.previousSibling) {
-        const text = clean(near.innerText ?? (near.nodeType === 3 ? near.data : ''));
+        const text = clean(near.nodeType === 3 ? near.data : near.innerText || (near.getAttribute && near.getAttribute('aria-label')));
         if (text) return text.length <= 40 ? text : undefined;
       }
     }
@@ -85,7 +88,8 @@ function LOOK() {
       type: isPress(el) ? el.type : clean(type(el)),
       id: clean(el.id),
       name: clean(el.getAttribute('name')),
-      auto: clean(el.getAttribute('autocomplete')),
+      // Em um campo desenhado, "on" e "off" só dizem se ele já foi usado.
+      auto: isDrawn(el) && /^(on|off)$/.test(el.getAttribute('autocomplete')) ? undefined : clean(el.getAttribute('autocomplete')),
       role: clean(el.getAttribute('role')),
       hint: clean(el.getAttribute('placeholder')),
       label: holds ? labelOf(el) : worded(el.getAttribute('aria-label')),
@@ -93,7 +97,7 @@ function LOOK() {
       option: isMark(el) ? clean(el.getAttribute('value')) : undefined,
     };
   }
-  return { ACTS, clean, type, isField, isMark, masks, shown, every, describe };
+  return { ACTS, clean, type, isField, isMark, isDrawn, masks, shown, every, describe };
 }
 
 // Conta onde alguém digitou, escolheu e clicou, com os rótulos dos campos. Nunca manda um valor. Roda no mundo isolado de
@@ -196,7 +200,8 @@ function FIND(want, look) {
   let pool;
   if (want.do === 'fill' || want.do === 'enter') {
     // A senha só entra em um campo que esconde o texto, se era assim quando foi gravado. O usuário, só em um que mostra.
-    pool = want.secret ? (want.masked ? secrets : fields) : open;
+    // Sem nenhum à vista, pode ser um desenhado que ainda não recebeu o clique: quem digita confere de novo antes de escrever.
+    pool = !want.secret ? open : !want.masked ? fields : secrets.length ? secrets : fields.filter(look.isDrawn);
     const code = new RegExp(want.code);
     pool = pool.filter((el) => !el.disabled && !Object.values(look.describe(el)).some((text) => code.test(plain(text))));
   } else if (want.do === 'pick') pool = all.filter((el) => el.localName === want.tag && (el.localName === 'select' || look.type(el) === want.type));
@@ -214,7 +219,9 @@ function FIND(want, look) {
     if (want.do === 'fill' || want.do === 'enter') {
       if (!want.strict && want.secret && want.masked && secrets.length === 1) score += 4;
       if (!want.strict && !want.secret && open.length === 1) score += 3;
-      if (fields.indexOf(el) === want.place) score += 1;
+      // Um campo desenhado pode não ter rótulo nenhum. Aí só resta o lugar dele na tela. Isso serve para escrever na tela de
+      // login, e não para dizer que ela continua ali: a de dentro também tem campos.
+      if (fields.indexOf(el) === want.place) score += look.isDrawn(el) && !want.label && !want.strict ? 4 : 1;
     } else if (want.last && /^(submit|image)$/.test(seen.type || '') && secrets.some((secret) => secret.form && secret.form === el.form)) score += 3;
     if (score > best.score) best = { el, score };
   }
@@ -225,6 +232,7 @@ function FIND(want, look) {
 // precisa ser uma função de verdade, porque o Playwright não chama um texto.
 const WATCHER = `(tell) => (${WATCH})(tell, (${LOOK})())`;
 const FINDER = new Function('want', `return (${FIND})(want, (${LOOK})());`);
+const MASKS = new Function('el', `return (${LOOK})().masks(el);`);
 
 // ---- Dos acontecimentos aos passos ----
 
@@ -488,11 +496,12 @@ function createSignin(host) {
     );
 
   // Digita como uma pessoa: clica no campo, apaga o que havia e escreve tecla por tecla, para as máscaras reagirem.
-  async function put(mine, { el, page }, value, secret) {
+  async function put(mine, { el, page }, value, { secret, el: known }) {
     // O site já lembrava o usuário.
     if (!secret && (await has(el, value))) return true;
-    // O nome do campo às vezes flutua por cima dele e recebe o clique, como aconteceria com uma pessoa.
-    await el.click({ force: true, timeout: 2000 }).catch(() => {});
+    await reach(el);
+    // Agora é para valer: um campo que escondia o texto na gravação e mostra agora não recebe a senha.
+    if (secret && known.masked && !(await within(el.evaluate(MASKS), 5000))) return false;
     await el.selectText({ timeout: 2000 }).catch(() => el.focus().catch(() => {}));
     if (mine.stopped) return false;
     if (secret) mine.typed = true;
@@ -599,7 +608,7 @@ function createSignin(host) {
         if (!found) return { result: 'changed' };
         const screen = await within(host.capture(), 5000);
         if (screen) screens.push(screen);
-        if (!(await put(mine, found, values[step.key], step.secret))) return { result: 'changed' };
+        if (!(await put(mine, found, values[step.key], step))) return { result: 'changed' };
         if (step === secret) filled = found;
         continue;
       }
@@ -631,7 +640,9 @@ function createSignin(host) {
       if (end.result !== 'entered' && mine.typed && !mine.stopped) {
         const secret = args.steps.findLast((step) => step.do === 'fill' && step.secret);
         const found = await find(mine, secret);
-        if (found) await found.el.fill('', { timeout: 2000 }).catch(() => {});
+        // Um campo comum, que já é de outra tela, não é tocado.
+        const holds = found && ((await within(found.el.evaluate(MASKS), 2000)) || (await has(found.el, args.values[secret.key], true)));
+        if (holds) await found.el.fill('', { timeout: 2000 }).catch(() => {});
       }
       return { ...end, typed: mine.typed };
     } finally {

@@ -113,7 +113,7 @@ A faixa fica acima da imagem e só aparece com o sistema em `open`. Também aqui
 | Condição | Faixa |
 | --- | --- |
 | O prazo sem uso está acabando | "Vai fechar em N s por falta de uso", com **Mais tempo** |
-| Aviso `confirm` | "Fechei e abri de novo. Você continua dentro do sistema?", com **Estou dentro** e **Pediu login** |
+| Aviso `confirm` | "Fechei e abri de novo. Você continua dentro do sistema?", com **Estou dentro**, **Pediu login** e **Este site pede login toda vez** |
 | Aviso `asked_again` | "O site pediu login de novo depois de reabrir", com **Entrar e testar de novo**, **Este site pede login toda vez** e **Na verdade estou dentro** |
 | Aviso `load_failed` | "O site não abriu", com o motivo e a sugestão de conferir o endereço |
 | Aviso `login_lost` ou `login_maybe` | O site pediu login. Com senha guardada, por que ela não resolveu (`SIGNIN`) e os botões para trocá-la ou tentar com ela |

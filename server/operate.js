@@ -3,6 +3,7 @@
 // É o que o comando das IAs usa. Roda dentro do processo de cada abertura e nunca registra o que foi digitado.
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDrawn, reach } = require('./drawn');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const refuse = (code, message, extra) => Object.assign(new Error(message || code), { code, ...(extra ? { extra } : {}) });
@@ -485,6 +486,7 @@ function createOperator(host) {
         async () => {
           if (value.length > (slowly ? 2000 : 100000)) throw refuse('too_large', 'the text is too long for this command');
           const locator = await locate(ref);
+          if (await isDrawn(locator)) await reach(locator);
           if (slowly) {
             // Tecla por tecla, para os sites que só reagem ao teclado.
             await locator.fill('', { timeout: 8000 });

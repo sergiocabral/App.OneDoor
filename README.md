@@ -102,6 +102,7 @@ Para deixar a One Door sempre ligada, abrir a página de qualquer lugar e ter um
 - **Captcha e detecção de robô.** Alguns sites recusam este navegador. Só testando cada um.
 - **O que vem depois da senha não é repetido.** Um código por e-mail ou por aplicativo fica com a pessoa.
 - **Sem chave de acesso (passkey) e sem autenticação HTTP básica.** O site que só aceita uma delas não serve.
+- **Site que pinta a tela inteira em uma imagem.** Os feitos em Flutter funcionam como os outros. Nos demais, como um jogo, a IA só tem a imagem, e o login não é reconhecido.
 - **WhatsApp Web.** Cada cadastro ocupa um dos aparelhos conectados do número. Fechado, ele não recebe mensagens e atualiza ao abrir. Chamadas, áudio e vídeo podem não funcionar.
 - **Um link de aplicativo não abre.** Endereços como `mailto:` dependem de um programa instalado, e a tela mostra só o navegador.
 - **O site vê o endereço de internet deste computador.** O navegador segue o proxy configurado nele, como qualquer outro.

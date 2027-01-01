@@ -28,11 +28,12 @@
 | `/recusa/` | Botões que enviam pedidos recusados de vários jeitos, e outros que não são recusa | O aviso de que o site recusou um pedido |
 | `/icones/` | Links e botões com ícones feitos de letras de uma fonte própria | A leitura sem os ícones |
 | `/quem/` | Um site que pergunta ao navegador quem ele é: na página, em um programa de fundo (`Worker`), em um `service worker` e em cada pedido | A apresentação do navegador, que precisa ser a mesma em todos |
+| `/desenho/` | Um site feito em Flutter: a tela inteira é uma imagem, e os campos só existem na página depois que alguém liga a descrição para leitores de tela. Um campo só ouve 200 ms depois do clique. Com `?novo`, imita as versões novas. O envio vai para o relato `desenho`, e `heard(nome)` diz o que o site ouviu de um campo | O login e a leitura de uma tela sem campo, botão nem texto |
 | `/aviso/` | Uma tela de login que abre um `alert` antes de mostrar qualquer coisa | A leitura da tela que só pode acontecer depois da resposta |
 | `/pesada/?mb=N` | Reserva 64 MB a cada 30 ms, até N (padrão 3.000) | O teto de memória |
 | `/grande/` | Uma tabela de 4.000 linhas com link, botão e campo em cada uma | A leitura da tela não pode travar em uma página grande |
 
-Os sites com senha aceitam qualquer usuário e senha, menos `/recarrega/` e os quatro que conferem. Por dentro, `/senha/` e `/sessao/` têm um menu com **Alunos**, **Financeiro**, **Relatórios** e **Sair**, para o teste navegar entre páginas.
+Os sites com senha aceitam qualquer usuário e senha, menos `/recarrega/`, `/desenho/` e os quatro que conferem. Por dentro, `/senha/` e `/sessao/` têm um menu com **Alunos**, **Financeiro**, **Relatórios** e **Sair**, para o teste navegar entre páginas.
 
 ## O site para operar
 
@@ -99,7 +100,7 @@ O usuário e a senha certos estão em `ACCOUNT`, exportado pelo arquivo. A senha
 | `scan()` | O "celular" leu o QR |
 | `heal()` | O site instável volta a responder |
 | `gate()` | A porta de um segundo endereço do mesmo site, que recusa tudo, até a pergunta que o navegador faz antes de enviar |
-| `account` | O usuário e a senha que os sites aceitam agora (`user`, `password`), e `busy`. Mudar a senha aqui é como a pessoa trocar a senha no site |
+| `account` | O usuário e a senha que os sites aceitam agora (`user`, `password`), `busy`, e `bare`, com que o campo da senha de `/desenho/` mostra o que se digita. Mudar a senha aqui é como a pessoa trocar a senha no site |
 | `forget(name)` | O site esquece quem estava dentro, como quando a sessão vence. Vale para `senha`, `sessao`, `qr`, `codigo`, `lento`, `porta`, `clinica`, `carrega` e `saida` |
 | `reset()` | Limpa `reports` e `hits`, volta `account` ao começo e deixa o site instável quebrado de novo |
 | `close()` | Encerra o servidor |

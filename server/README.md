@@ -13,6 +13,7 @@ A One Door roda em dois tipos de processo. O servidor (`main.js`) fica no ar enq
 - `session.js` trabalha dos dois lados. O processo da abertura lê a tela com ele. A fila compara essa leitura com as telas guardadas no banco (`store.js`).
 - `operate.js` roda dentro do processo da abertura. É por ele que uma IA lê a página como texto e age por referência, sem ver a imagem.
 - `native.js` também roda ali. A tela compartilhada leva só a página, e ele traz para dentro dela, ou transforma em arquivo ou recado, o que o Chromium mostraria em uma janela própria: a lista de um campo, a impressão, a pergunta "abrir o aplicativo?".
+- `drawn.js` também roda ali, e faz um site que pinta a tela em uma imagem só dizer quais campos e botões ela tem.
 - `refused.js` também roda ali, e percebe quando o site recusa um envio feito pela tela.
 - `leftovers.js` limpa o perfil quando a abertura termina e quando o serviço começa: sai o que o Chromium anota sozinho, e fica o login.
 - `mail.js` envia os avisos. A fila o chama quando uma IA encontra o login caído, e o servidor o chama pelas rotas das **Configurações**.
@@ -33,6 +34,7 @@ A One Door roda em dois tipos de processo. O servidor (`main.js`) fica no ar enq
 | `operate.js` | Dentro do processo da abertura: leitura da página com referências, ações por referência e arquivos | [operate.md](./operate.md) |
 | `native.js` | Dentro do processo da abertura: o que o navegador mostraria fora da página, como listas, impressão e links de aplicativo | [native.md](./native.md) |
 | `clipboard.js` | Dentro do processo da abertura: copiar e colar entre o navegador e quem o usa | [clipboard.md](./clipboard.md) |
+| `drawn.js` | Dentro do processo da abertura: lê e preenche um site que pinta a tela em uma imagem só | [drawn.md](./drawn.md) |
 | `refused.js` | Dentro do processo da abertura: percebe o envio que o site recusou | [refused.md](./refused.md) |
 | `machine.js` | O processo de cada abertura: iniciar, encerrar com tudo o que ele abriu e limitar a memória | [machine.md](./machine.md) |
 | `signin.js` | Dentro do processo da abertura: grava como se entra em um site e entra sozinha | [signin.md](./signin.md) |

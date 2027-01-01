@@ -30,10 +30,10 @@ O arquivo roda dentro do [processo da abertura](./driver.md), que chama `prepare
 
 | Programa | Onde roda | O que faz |
 | --- | --- | --- |
-| `INSIDE` | Mundo isolado. O site não vê as variáveis dele | Listas, data, links de aplicativo, campo recusado e o leitor de PDF. O observador do login de [signin.js](./signin.md) entra junto |
+| `INSIDE` | Mundo isolado. O site não vê as variáveis dele | Listas, data, links de aplicativo, campo recusado e o leitor de PDF. O observador do login de [signin.js](./signin.md) e o programa de [drawn.js](./drawn.md) entram junto |
 | `OUTSIDE` | Mundo do site | Troca `window.print` e `window.open`, que só existem ali, tira o pagamento do navegador (`PaymentRequest`) e cuida do Ctrl+P |
 
-Eles falam com o processo por um canal do Chromium (`Runtime.addBinding`). O nome do canal é sorteado a cada abertura, e o programa o guarda e o apaga da página antes de o site rodar. Cada aba tem o seu canal, e um `iframe` de outro site também, porque roda em outro processo. `session(page)` devolve a conexão de uma aba para quem mais precisar dela. O processo da abertura pode mandar mais um programa no mundo isolado (`also`), e o que ele conta chega em `heard`: é assim que o observador do login funciona, sem um canal a mais.
+Eles falam com o processo por um canal do Chromium (`Runtime.addBinding`). O nome do canal é sorteado a cada abertura, e o programa o guarda e o apaga da página antes de o site rodar. Cada aba tem o seu canal, e um `iframe` de outro site também, porque roda em outro processo. `session(page)` devolve a conexão de uma aba para quem mais precisar dela. O processo da abertura pode mandar mais código no mundo isolado (`also`), e o que ele conta chega em `heard`: é assim que o observador do login e o programa das telas desenhadas funcionam, sem um canal a mais.
 
 ## Listas
 

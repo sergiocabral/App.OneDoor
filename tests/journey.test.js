@@ -875,6 +875,7 @@ test('the page offers to save the user and the password, signs in alone and help
     await button(page, 'Já entrei').click();
     await strip.getByText('Você continua dentro do sistema?').waitFor({ timeout: 60000 });
     await veilGone(page);
+    assert.deepEqual(await strip.getByRole('button').allTextContents(), ['Estou dentro', 'Pediu login', 'Este site pede login toda vez']);
     await button(strip, 'Estou dentro').click();
     await strip.getByText('Pronto. O login ficou guardado. Se ele vencer, a One Door pode entrar sozinha.').waitFor();
     await sleep(9000);
