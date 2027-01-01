@@ -12,8 +12,8 @@ Este arquivo serve a quem vê a tela. Outros seis rodam dentro deste mesmo proce
 | `settle` | `max` | Espera a página parar de mudar e devolve a leitura da tela |
 | `steady` | | Devolve a leitura da tela depois que os pedidos de rede do site terminam, por no máximo 8 s |
 | `capture` | | Devolve a leitura da tela de agora. Com um aviso do site aberto, recusa com `dialog_open` |
-| `recorded` | | Como alguém entrou desde a última pergunta: `login` com `steps`, com `refused` ou `null` |
-| `signin` | `steps`, `values`, `outside`, `inside`, `home` | Uma tentativa de entrar com o usuário e a senha guardados. Devolve `result`, `typed` e a leitura da tela em que parou (`shot`) |
+| `recorded` | `before` | Como alguém entrou desde a última pergunta: `login` com `steps`, com `refused` ou `null`. `before` são as telas de login que a fila conhece, cada uma como uma lista de rótulos: é nelas que um clique no botão de entrar vale |
+| `signin` | `steps`, `values`, `outside`, `inside`, `home` | Uma tentativa de entrar com o que está guardado. Devolve `result`, `typed`, a leitura da tela em que parou (`shot`) e, em dúvida, que tipo de tela veio depois (`after`), sem nada do site |
 | `screen` | `on`, `fresh` | Liga ou desliga os quadros. Com `fresh`, manda também uma foto da tela |
 | `nav` | `action`: `back`, `forward`, `reload` ou `home` | Navegação. `home` volta ao endereço do cadastro |
 | `tab` | `index`, `close` | Passa para uma aba ou a fecha |
@@ -38,6 +38,7 @@ Antes de `start`, só `start` e `stop` são aceitos. Um `start` que falha respon
 | `asked` | O site pediu um arquivo e espera (`on: true`), ou o pedido foi atendido ou deixou de valer (`on: false`) |
 | `moved` | A aba em uso mudou de endereço ou de documento, ou outra aba passou a ser a em uso. É quando o login pode ter caído |
 | `refused` | O site recusou um envio: `host` e `status`, como explica [refused.md](./refused.md) |
+| `keyed` | Alguém digitou em um campo de senha. Não leva conteúdo nenhum: nem o campo, nem a tecla. Serve à fila para saber que uma senha guardada em dúvida deixou de ser a única apresentada ao site |
 
 ## Chromium
 

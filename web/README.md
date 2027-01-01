@@ -40,7 +40,9 @@ A página existe só em português. Nomes de variáveis e comentários seguem a 
 | Estou dentro, Pediu login | As duas respostas ao teste do **Já entrei** |
 | Este site pede login toda vez | Marca o sistema como um que não guarda o login entre aberturas |
 | Testar de novo | Desfaz essa marca: o teste volta a rodar no próximo **Já entrei** |
-| Entrar sozinha | Com usuário e senha guardados, a One Door entra quando o site pede login |
+| Entrar sozinha | Com usuário e senha guardados, a One Door entra quando o site pede login. Em um site que já lembra os dois, o botão com esse nome aceita que ela clique no botão de entrar dele |
+| Parar de entrar sozinha | Nesse mesmo tipo de site, desfaz o aceite. Não há senha guardada para apagar |
+| Tentar entrar sozinha | Nesse mesmo tipo de site, mais uma tentativa agora |
 | Guardar usuário e senha | Abre o formulário com os campos do site. Só aparece depois que a One Door viu um login |
 | Trocar a senha | O mesmo formulário, com algo já guardado. Campo em branco mantém o que estava |
 | Apagar a senha | Apaga o usuário e a senha guardados. O sistema continua conectado, se estava |
@@ -60,10 +62,10 @@ A página existe só em português. Nomes de variáveis e comentários seguem a 
 | Conectado | Da última vez, a tela era a de dentro |
 | Precisa de login | Da última vez, a tela pedia login |
 | Pede login toda vez | O sistema tem essa marca |
-| Entra sozinha | O sistema tem essa marca e uma senha guardada: a One Door entra a cada abertura |
+| Entra sozinha | O sistema tem essa marca e a One Door entra nele sem ajuda, com a senha guardada ou pelo botão do site: ela entra a cada abertura |
 | Aberto agora | É o sistema aberto neste momento |
 
-Embaixo do nome ficam os tipos e as outras marcas do sistema, como **Sai por VPN**, com o nome da saída escolhida.
+Embaixo do nome ficam os tipos e as outras marcas do sistema, como **Sai por VPN**, com o nome da saída escolhida. **Entra sozinha** aparece no sistema em que a One Door entra sem ajuda. **Não entra sozinha** e **Senha recusada** aparecem quando ela parou de tentar, e **Configurar** diz por quê.
 
 ## Estilo
 

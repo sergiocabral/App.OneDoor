@@ -76,11 +76,11 @@ As regras do nome e do endereço estão no [manual do banco](./store.md).
 | Método e caminho | O que faz |
 | --- | --- |
 | `GET /api/systems/:id/login` | Se dá para guardar, os campos a preencher, se há algo guardado e se a entrada automática parou. Os valores nunca vêm |
-| `POST /api/systems/:id/login` | Guarda: `values`, com um valor por campo. Campo em branco mantém o que estava guardado |
+| `POST /api/systems/:id/login` | Guarda: `values`, com um valor por campo. Campo em branco mantém o que estava guardado. Quando entrar é só clicar no botão de um site que lembra o usuário e a senha, não há campo: `values` vai vazio, e guardar é aceitar que a One Door clique |
 | `POST /api/systems/:id/login/forget` | Apaga o usuário e a senha. O sistema continua conectado, se estava |
 | `POST /api/systems/:id/login/resume` | Tira a pausa: a próxima abertura que precisar volta a tentar |
 
-As respostas trazem `login`, no formato do [manual dos logins](./logins.md). Em `state`, cada sistema leva um resumo: `can`, `why`, `saved` e `paused`.
+As respostas trazem `login`, no formato do [manual dos logins](./logins.md). Em `state`, cada sistema leva um resumo: `can`, `why`, `saved` e `paused`, mais `click` quando entrar é só clicar no botão do site.
 
 ### Configurações
 

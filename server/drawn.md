@@ -26,9 +26,10 @@ O Flutter sabe descrever a própria tela para quem usa um leitor de telas, mas s
 - **O formulário escondido sai da leitura.** O Flutter guarda nele uma cópia do que foi digitado, para o navegador oferecer salvar. Nas versões novas a cópia da senha fica em um campo comum, e uma IA a leria. O navegador daqui nunca oferece salvar, e o formulário não faz falta.
 - **Um campo com um botão dentro, como o olho da senha, deixa o mouse passar** nas versões antigas, e a leitura o mostraria sem referência. `DESCRIBE` devolve o mouse a ele.
 - **O `autocomplete` de um campo desenhado não diz nada.** Ele muda conforme o campo já foi usado ou não, e fica fora da comparação de [signin.js](./signin.md).
+- **O que o site lembra está só na imagem.** Um site que guarda o usuário e a senha de quem entrou pinta os dois na tela, e os campos da página nascem vazios: o texto só chega a um campo quando o site passa a ouvi-lo. A One Door não tem como conferir que a senha já está ali. Em um site assim, quem entra só clica no botão, e é esse clique que [signin.js](./signin.md) aprende e repete.
 
 ## Limites conhecidos
 
 - O nome de cada campo e botão é o que o site informa a um leitor de telas. Um campo sem nome aparece sem nome, e a One Door o reconhece pelo lugar na tela.
 - Um site que desenha a tela com outra técnica, como um jogo, não tem o que ligar. Continua só como imagem.
-- Um sistema que aprendeu o login antes de este arquivo existir tem guardadas duas telas vazias. Ele precisa de mais um **Já entrei**.
+- Um sistema que aprendeu o login antes de este arquivo existir tem guardadas duas telas vazias e passos feitos para uma tela em que só existia um campo por vez. As telas vazias não atrapalham: nenhuma tela de verdade se parece com elas. Os passos não servem mais, e a tentativa termina em `changed` sem apresentar a senha. O próximo **Já entrei** troca esses passos pelo que a pessoa fez para entrar, como está em [logins.js](./logins.md).

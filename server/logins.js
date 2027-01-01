@@ -1,12 +1,14 @@
 'use strict';
 // Usuário e senha guardados de cada sistema: os passos para entrar, os valores cifrados e a pausa depois de uma recusa.
 const { Refusal } = require('./store');
-const { fieldsOf, covers, carry, assemble } = require('./signin');
+const { fieldsOf, clickOnly, covers, carry, assemble } = require('./signin');
 
 const nameOf = (id) => `onedoor-login-${id}`;
 // Uma tentativa interrompida (a máquina reiniciou, alguém fechou o sistema) não diz se o site recusou. A próxima abertura
 // tenta mais uma vez. Se ela também for interrompida, a entrada automática para.
 const INTERRUPTED = 'interrupted';
+// A senha guardada estava em dúvida e alguém digitou uma pela tela.
+const RETYPED = 'retyped';
 
 function createLogins({ store, secrets, log = () => {} }) {
   const nameFor = (id) => (store.system(id) || { name: `system ${id}` }).name;
@@ -26,6 +28,8 @@ function createLogins({ store, secrets, log = () => {} }) {
       can: !!(login && login.steps),
       why: login ? login.refused : null,
       fields: login && login.steps ? fieldsOf(login.steps) : [],
+      // Entrar é só clicar no botão do site, que já lembra o usuário e a senha: não há valor nenhum para guardar.
+      ...(login && clickOnly(login.steps) ? { click: true } : {}),
       saved: !!(login && login.sealed),
       savedAt: login ? login.savedAt : null,
       usedAt: login ? login.usedAt : null,
@@ -60,20 +64,44 @@ function createLogins({ store, secrets, log = () => {} }) {
       return view(id);
     },
     // Alguém entrou e a One Door viu quais campos e botões usou. Os valores guardados passam para os passos novos quando os
-    // campos são os mesmos, no mesmo endereço.
-    async learn(id, { steps, refused }) {
+    // campos são os mesmos, no mesmo endereço. "stale": o que estava guardado acabou de não servir nesta queda, sem nem chegar
+    // a ser apresentado, e por isso não vale mais do que aquilo que a pessoa fez para entrar. Devolve "alone" quando a One
+    // Door volta a entrar sozinha pelo jeito novo, sem mais nada a pedir.
+    async learn(id, { steps, refused }, { stale = false } = {}) {
       const known = store.login(id);
-      if (steps && known && known.steps && covers(known.steps, steps)) return;
+      if (steps && known && known.steps && !stale && covers(known.steps, steps)) return null;
       store.saveSteps(id, steps || null, refused || null);
-      if (!steps || !known || !known.sealed) return;
+      if (!steps || !known || !known.sealed) return null;
       const old = await read(id).catch(() => null);
-      if (old && JSON.stringify(old.steps) === JSON.stringify(steps)) return;
+      const same = !!old && JSON.stringify(old.steps) === JSON.stringify(steps);
+      if (clickOnly(steps)) {
+        if (same && !known.paused) return null;
+        // Sem uma falha agora há pouco, os passos guardados com o usuário e a senha continuam valendo.
+        if (!stale && old && !clickOnly(old.steps)) {
+          store.saveSteps(id, old.steps, null);
+          return null;
+        }
+        // Bastou o botão do site, que lembra o usuário e a senha. Os que estavam guardados aqui não têm mais onde entrar, e
+        // saem. O clique acabou de dar certo: uma pausa anterior também sai.
+        await write(id, steps, {});
+        log(`saved login of ${nameFor(id)}: the button of the site is enough from now on`);
+        return 'alone';
+      }
+      if (same) return null;
       const values = old && carry(old, steps);
-      // Os campos são outros: o que estava guardado não serve mais, e a pessoa precisa informar de novo.
-      if (!values) return store.pauseLogin(id, 'changed');
+      if (!values) {
+        // Só o clique estava guardado, e agora foi preciso digitar: falta a pessoa informar o usuário e a senha.
+        if (old && clickOnly(old.steps)) store.forgetLogin(id);
+        // Os campos são outros: o que estava guardado não serve mais, e a pessoa precisa informar de novo.
+        else store.pauseLogin(id, 'changed');
+        return null;
+      }
       await write(id, steps, values);
-      // Mudar os passos não prova que a senha está certa.
-      store.pauseLogin(id, known.paused);
+      // Mudar os passos não prova que a senha está certa: só sai a pausa que dizia que a tela era outra.
+      const paused = known.paused === 'changed' ? null : known.paused;
+      store.pauseLogin(id, paused);
+      // Os passos antigos não serviam para a tela, e os novos têm os mesmos valores: a próxima entrada já é sozinha.
+      return (stale || known.paused === 'changed') && !paused ? 'alone' : null;
     },
     // Dá para entrar agora? "asked" é alguém pedindo mais uma tentativa, e passa por cima da pausa.
     ready(id, asked) {
@@ -96,16 +124,41 @@ function createLogins({ store, secrets, log = () => {} }) {
       else if (before === INTERRUPTED) store.pauseLogin(id, 'stopped');
       return { ...data, before };
     },
-    // Como a tentativa terminou. Se a senha nem chegou a ser digitada, nada foi gasto nem provado: fica como estava antes.
-    finish(id, { result, typed }, before) {
+    // Como a tentativa terminou. Se a senha nem chegou a ser apresentada, nada foi gasto nem provado: fica como estava antes.
+    // Em dúvida, o log diz que tipo de tela veio depois, sem nada do site: é o que explica a dúvida a quem for olhar.
+    finish(id, { result, typed, after }, before) {
       if (!typed) store.pauseLogin(id, before);
       else if (result === 'entered') store.usedLogin(id);
       else store.pauseLogin(id, result);
-      log(`saved login of ${nameFor(id)}: ${result}${typed ? '' : ', nothing typed'}`);
+      const next = after
+        ? ` (then came ${after.same ? 'the same address' : 'another address'}, ${Number(after.fields) || 0} kind(s) of field, ` +
+          `${after.hides ? 'one that hides the text' : 'none that hides the text'}${after.busy ? ', the site still answering' : ''}${after.late ? ', after the whole wait' : ''})`
+        : '';
+      log(`saved login of ${nameFor(id)}: ${result}${typed ? '' : ', nothing typed'}${next}`);
     },
-    // O login foi confirmado, e o que entrou foi a senha guardada: ela está certa.
+    // O login foi confirmado, e o que entrou foi a senha guardada: ela está certa. Se alguém digitou outra no meio, não dá
+    // para dizer isso.
     proved(id) {
+      const login = store.login(id);
+      if (login && login.paused !== RETYPED) store.usedLogin(id);
+    },
+    // O sistema abriu já dentro. Se a última entrada tinha ficado em dúvida e ninguém digitou uma senha desde então, foi a
+    // guardada que o site aceitou: a entrada automática volta sozinha.
+    settled(id) {
+      const login = store.login(id);
+      if (!login || !login.sealed || login.paused !== 'unsure') return false;
       store.usedLogin(id);
+      log(`saved login of ${nameFor(id)}: the system opened signed in, so the site had taken it`);
+      return true;
+    },
+    // Alguém digitou uma senha pela tela enquanto a guardada estava em dúvida. Já não dá para saber qual das duas o site
+    // aceitou, e a guardada espera uma pessoa.
+    retyped(id) {
+      const login = store.login(id);
+      if (!login || !login.sealed || login.paused !== 'unsure') return false;
+      store.pauseLogin(id, RETYPED);
+      log(`saved login of ${nameFor(id)}: somebody typed a password while it was in doubt, and it waits for a person`);
+      return true;
     },
   };
 }

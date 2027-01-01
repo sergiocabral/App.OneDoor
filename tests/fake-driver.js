@@ -5,6 +5,7 @@
 // leitura demora) e passes (lembra o login e, quando ele acaba, mostra uma página de passagem antes da tela de login).
 // "Digitar" uma palavra muda a tela: login entra, logout sai, crash derruba, alert abre um aviso, tab abre uma aba,
 // enter entra com usuário e senha (enter-code pede também um código, e enter-more tem um campo a mais),
+// press entra só com o botão do site, que já lembrava o usuário e a senha, password é alguém digitando em um campo de senha,
 // half deixa o login pela metade, fall derruba o login e muda de página, account vai à página de trocar a senha,
 // refused e refused-first são envios que o site recusou (com e sem código),
 // file avisa que o site pediu um arquivo, ask deixa o pedido de arquivo esperando e download baixa um arquivo
@@ -29,6 +30,7 @@ let downloads = 0;
 let half = false; // alguém começou a entrar e o site ainda não terminou
 let passing = false; // página de passagem, antes da tela de login
 let account = false; // página de dentro que também tem campo de senha
+let stuck = false; // o botão de entrar do site deixou de bastar: ele esqueceu o usuário e a senha
 const files = new Map(); // o que o site baixou, para apagar a pedido
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082', 'hex');
 const emit = (event, data = {}) => process.connected && process.send({ event, ...data }, () => {});
@@ -38,8 +40,11 @@ const record = (entry) => process.env.FAKE_LOG && fs.appendFileSync(process.env.
 // Os passos que o observador de verdade contaria: os campos preenchidos e o botão de entrar.
 const STEPS = (labels) => [
   ...labels.map((label, at) => ({ do: 'fill', key: `f${at + 1}`, origin: `http://${kind}.test`, secret: label === 'Senha' || undefined, el: { tag: 'input', name: label, label } })),
-  { do: 'click', last: true, origin: `http://${kind}.test`, el: { tag: 'button', text: 'Entrar' } },
+  // Sem campo nenhum, o passo é o de um site que já lembra o usuário e a senha, e tem um nome só dele.
+  { do: labels.length ? 'click' : 'press', last: true, origin: `http://${kind}.test`, el: { tag: 'button', text: 'Entrar' } },
 ];
+// Entrar é um gesto de quem digita em um campo de senha, e o observador de verdade avisa.
+const keyed = () => emit('keyed');
 
 function shot() {
   const base = `http://${kind}.test`;
@@ -78,9 +83,11 @@ function typed(text) {
   else if (text === 'account') (account = true), emit('moved');
   else if (text === 'refused') emit('refused', { host: 'api.escola.test', status: 403 });
   else if (text === 'refused-first') emit('refused', { host: 'envio.escola.test', status: null });
-  else if (text === 'enter') enter({ steps: STEPS(['Usuário', 'Senha']) });
-  else if (text === 'enter-code') enter({ refused: 'code' });
-  else if (text === 'enter-more') enter({ steps: STEPS(['Escola', 'Usuário', 'Senha']) });
+  else if (text === 'enter') keyed(), enter({ steps: STEPS(['Usuário', 'Senha']) });
+  else if (text === 'enter-code') keyed(), enter({ refused: 'code' });
+  else if (text === 'enter-more') keyed(), enter({ steps: STEPS(['Escola', 'Usuário', 'Senha']) });
+  else if (text === 'press') enter({ steps: STEPS([]) });
+  else if (text === 'password') keyed();
   else if (text === 'logout') inside = coded = false;
   else if (text === 'crash') process.exit(1);
   else if (text === 'alert') ask();
@@ -93,7 +100,7 @@ function typed(text) {
   remember();
   page();
 }
-const remember = () => /^(keeps|greets|late|passes)$/.test(kind) && fs.writeFileSync(memory(), JSON.stringify({ inside }));
+const remember = () => /^(keeps|greets|late|passes)$/.test(kind) && fs.writeFileSync(memory(), JSON.stringify({ inside, stuck }));
 // O site derruba o login no meio do uso e leva a página para a tela de entrada.
 function fall() {
   inside = coded = account = false;
@@ -149,7 +156,7 @@ const commands = {
     fs.mkdirSync(path.join(job.profile, 'Default', 'Sessions'), { recursive: true });
     fs.writeFileSync(path.join(job.profile, 'Default', 'Sessions', 'Tabs_1'), 'texto digitado');
     try {
-      inside = JSON.parse(fs.readFileSync(memory(), 'utf8')).inside;
+      ({ inside, stuck = false } = JSON.parse(fs.readFileSync(memory(), 'utf8')));
       passing = kind === 'passes' && !inside;
     } catch {}
     page();
@@ -170,19 +177,23 @@ const commands = {
     if (pending) throw Object.assign(new Error('the site is showing a dialog'), { code: 'dialog_open' });
     return shot();
   },
-  recorded: async () => {
+  recorded: async (args) => {
+    // Quantos rótulos tem cada tela de login que a fila mandou junto.
+    record({ recorded: args.before.map((screen) => screen.length) });
     const login = seen;
     seen = null;
     return { login };
   },
-  // A senha guardada escolhe como a tentativa termina.
+  // A senha guardada escolhe como a tentativa termina. Sem campo nenhum, o passo é só o clique no botão do site: ele entra,
+  // a não ser que o site tenha esquecido o usuário e a senha.
   async signin({ steps, values, home }) {
     record({ signin: values, steps: steps.length, home: !!home });
-    const password = Object.values(values).at(-1);
+    const password = Object.values(values).at(-1) || '';
     await sleep(password.startsWith('demora') ? 1500 : 60);
+    if (!steps.some((step) => step.do === 'fill') && stuck) return { result: 'changed', typed: true, shot: shot() };
     if (password === 'muda') return { result: 'changed', typed: false };
     if (password === 'errada') return { result: 'refused', typed: true, shot: shot() };
-    if (password === 'codigo') return (coded = true), { result: 'unsure', typed: true, shot: shot() };
+    if (password === 'codigo') return (coded = true), { result: 'unsure', typed: true, shot: shot(), after: { same: false, fields: 1, hides: false, busy: false, late: false } };
     inside = true;
     remember();
     page();

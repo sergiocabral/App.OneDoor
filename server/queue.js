@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const session = require('./session');
 const { Refusal } = require('./store');
-const { covers } = require('./signin');
+const { covers, clickOnly } = require('./signin');
 const { fileName } = require('./operate');
 const { sweep } = require('./leftovers');
 const { reach } = require('./exits');
@@ -22,7 +22,9 @@ const FALLS = { times: 3, within: 600000 };
 // Quanto um pedido de IA espera a One Door entrar de novo, antes de responder que a abertura não está pronta.
 const PATIENCE = 60000;
 // Avisos que somem sozinhos depois de alguns segundos.
-const PASSING = new Set(['saved', 'saved_asks', 'already_in', 'back_in', 'signed_alone']);
+const PASSING = new Set(['saved', 'saved_asks', 'already_in', 'back_in', 'signed_alone', 'learned_alone']);
+// Como a entrada com a senha guardada termina quando ela não serve para a tela que o site mostra.
+const UNFIT = ['changed', 'paused', 'secret'];
 // Falhas de quem ainda está abrindo que têm um nome próprio. As outras são "start_failed".
 const NAMED = new Set(['not_found', 'exit_down']);
 // Aviso de login caído que não saiu por escolha ou por falta de configuração, e não por defeito.
@@ -57,11 +59,14 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       lost: null, // por que essa saída não serviu
       mail: null, // o que houve com o aviso de login caído
       signin: null, // como terminou a entrada com a senha guardada
+      typed: false, // e se ela chegou a ser apresentada ao site
       signedAt: 0, // e quando
       doubt: false, // a senha guardada foi digitada e não se sabe se o site aceitou
       fresh: false, // a abertura não começou dentro: uma senha digitada nela é um login
+      atLogin: false, // a tela que a abertura encontrou é a de login
       seen: null, // como alguém entrou nesta abertura, ainda sem confirmação de que deu certo
       learned: false, // e, confirmado, dá para guardar o usuário e a senha
+      taught: null, // o aviso do que se aprendeu, ou não, com a entrada desta queda
       deciding: false, // a primeira leitura saiu, mas ainda falta decidir o que fazer com o login caído
       downloads: [], // arquivos que o site baixou nesta abertura
       asked: false, // o site pediu um arquivo e ainda espera
@@ -291,6 +296,9 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       log(`opening ${o.id} (${o.name}): ${host} refused a request${status ? ` (${status})` : ''}`);
       report(o, { refused: host, ...(status ? { status } : {}) });
       events.emit('notice', { code: 'site_refused', detail: status });
+    } else if (event.event === 'keyed') {
+      // Alguém digitou uma senha pela tela: se a guardada estava em dúvida, ela passa a esperar uma pessoa.
+      if (logins.retyped(o.system)) changed();
     } else if (event.event === 'cursor') events.emit('cursor', event.value);
     else if (event.event === 'copied') events.emit('copied', String(event.text || ''));
     else if (event.event === 'note') {
@@ -312,20 +320,31 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     if (shot.failed || o.blind) return;
     o.before = shot;
     o.fresh = true;
+    const known = store.system(o.system)?.outside.length;
+    // A tela encontrada é a de login quando a leitura diz isso. Em um sistema que ainda não tem com o que comparar, também,
+    // desde que ninguém tenha mexido antes: quem foi mais rápido que a leitura já pode estar em outra tela.
+    o.atLogin = o.verdict === 'outside' || (!known && !o.handled);
     // Em dúvida, a tela pode ser só de passagem, como a página que alguns sites mostram ao perceber que a sessão acabou.
     // Quando há com o que comparar, vale olhar mais uma vez.
     let late = false;
-    if (o.verdict === 'unsure' && store.system(o.system)?.outside.length) {
+    if (o.verdict === 'unsure' && known) {
       const again = await o.driver.call('steady', {}, 25000).catch(() => null);
       if (o.ending) return;
       if (again && !again.blocked && !again.failed) {
         read(o, again);
         late = o.handled;
-        if (!late) o.before = again;
+        if (!late) {
+          o.before = again;
+          o.atLogin = o.verdict === 'outside';
+        }
       }
     }
-    // Quem foi mais rápido que esta leitura já entrou, e o que se viu desse login também vale.
-    if (o.verdict === 'inside') await proven(o);
+    // Quem foi mais rápido que esta leitura já entrou, e o que se viu desse login também vale. Sem ninguém ter mexido, o
+    // sistema abriu já dentro: uma senha guardada que tinha ficado em dúvida foi aceita pelo site.
+    if (o.verdict === 'inside') {
+      if (!o.handled) logins.settled(o.system);
+      await proven(o);
+    }
     // Quem já está digitando na tela de login não é interrompido.
     if (o.verdict === 'outside' && !late) await enter(o);
     // Sem tentativa, a IA só recebe "login caído" se a tela continuar pedindo depois que o site termina de carregar.
@@ -377,6 +396,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     if (!system || o.state !== 'open' || o.ending || !logins.view(system.id).saved) return;
     if (!logins.ready(system.id, asked)) {
       o.signin = 'paused';
+      o.typed = false;
       return;
     }
     // Neste estado ninguém digita nem clica: a tela é da tentativa.
@@ -402,13 +422,14 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     o.activeAt = now();
     o.signedAt = now();
     o.signin = end.result;
+    o.typed = !!end.typed;
     o.doubt = end.result === 'unsure' && end.typed;
     if (end.shot) read(o, end.shot);
     if (end.result === 'entered') {
       // Daqui em diante, uma senha digitada nesta abertura é outra coisa, como trocar a própria senha.
       o.fresh = false;
-      // O site só estava retomando a sessão, e nada foi digitado: é uma abertura comum.
-      if (end.typed) say(o, 'signed_alone');
+      // O site só estava retomando a sessão, e nada foi digitado: é uma abertura comum. "click": bastou o botão do site.
+      if (end.typed) say(o, 'signed_alone', login && clickOnly(login.steps) ? 'click' : null);
       else o.signin = null;
     } else {
       if (end.result !== 'changed') o.verdict = end.result === 'unsure' ? 'unsure' : 'outside';
@@ -436,7 +457,11 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   async function recall(o) {
     if (!o.fresh || !o.driver) return;
     try {
-      const { login } = await o.driver.call('recorded', {}, 4000);
+      // As telas de login conhecidas dizem se um clique foi dado em uma delas ou já dentro do sistema: a que a abertura
+      // encontrou, quando era a de login, e as guardadas deste sistema.
+      const system = store.system(o.system);
+      const before = [...(o.before && o.atLogin ? [o.before] : []), ...(system ? system.outside : [])].map((shot) => shot.features);
+      const { login } = await o.driver.call('recorded', { before }, 4000);
       if (!login) return;
       const { seen } = o;
       if (!(seen && seen.steps && login.steps && covers(seen.steps, login.steps))) o.seen = login;
@@ -452,8 +477,14 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   }
   const addAll = (list, shots) => shots.reduce((kept, shot) => session.remember(kept, shot), list);
 
+  // A senha guardada não serviu para a tela desta queda e nem chegou a ser apresentada: o que alguém fizer para entrar vale
+  // mais do que ela.
+  const unfit = (o) => o.fresh && !o.typed && UNFIT.includes(o.signin);
+
   // O login está confirmado: o que se viu dele passa a valer para entrar sozinha.
   async function proven(o) {
+    const { fresh } = o;
+    const stale = unfit(o);
     await recall(o);
     const { seen, doubt } = o;
     o.seen = null;
@@ -465,11 +496,17 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       store.saveScreens(system.id, { outside: session.remember(system.outside, seen.screen) });
     }
     // Ninguém digitou outra senha: foi a guardada que entrou, com a ajuda de quem respondeu o que o site pediu em seguida.
+    let how = null;
     if (doubt && !(seen && seen.steps)) logins.proved(o.system);
     else if (seen) {
-      await logins.learn(o.system, seen);
+      how = await logins.learn(o.system, seen, { stale });
       o.learned = !!seen.steps;
     }
+    // O que quem está vendo precisa saber desta entrada. A One Door já entra sozinha pelo jeito novo, sem mais nada a pedir.
+    // Ou alguém entrou e não se viu como: a senha guardada continua sem servir para a tela deste site, e a próxima abertura
+    // pediria login de novo sem dizer por quê. O aviso vale até a próxima queda, mesmo que a pessoa confirme outra vez.
+    if (fresh) o.taught = how === 'alone' ? 'learned_alone' : stale && o.signin === 'changed' && !(seen && seen.steps) ? 'not_learned' : null;
+    if (o.taught) say(o, o.taught);
     changed();
   }
 
@@ -504,7 +541,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   async function fallen(o, reason) {
     const system = store.system(o.system);
     if (!system) return;
-    o.mail = await alert(system, { reason, signin: o.signin });
+    o.mail = await alert(system, { reason, signin: o.signin, click: !!logins.view(system.id).click });
     changed();
     if (!o.keep && !o.ending) await finish(o, 'login_required');
   }
@@ -556,12 +593,17 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     if (system.state === 'connected') store.setState(system.id, 'login');
     o.verdict = 'outside';
     o.before = shot;
+    o.atLogin = true;
     o.fresh = true;
     o.learned = false;
+    o.taught = null;
     say(o, 'login_lost');
     o.falls = o.falls.filter((at) => now() - at < FALLS.within);
     const tries = o.actor === 'ai' && o.falls.length < FALLS.times;
-    if (tries || o.actor !== 'ai') o.signin = null;
+    if (tries || o.actor !== 'ai') {
+      o.signin = null;
+      o.typed = false;
+    }
     changed();
     if (tries) {
       o.falls.push(now());
@@ -621,6 +663,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     // Com a senha guardada, a One Door entra na hora, se ainda não tentou nesta abertura ou se a sessão venceu depois.
     if (!o.signin || (o.signin === 'entered' && now() - o.signedAt > AGAIN)) {
       o.signin = null;
+      o.typed = false;
       await enter(o, { home: true });
       if (o.ending) throw new Refusal('opening_closed');
       if (o.verdict === 'inside') return { mail: null, closed: false, verdict: 'inside', ...how() };
@@ -737,7 +780,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       say(o, always ? 'asks_always' : 'try_again');
       // E o que se viu desse login já serve: dá para guardar a senha agora, em vez de entrar de novo à mão.
       if (always && o.seen) {
-        await logins.learn(o.system, o.seen);
+        await logins.learn(o.system, o.seen, { stale: unfit(o) });
         o.learned = !!o.seen.steps;
         o.seen = null;
       }

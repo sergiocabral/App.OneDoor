@@ -512,12 +512,17 @@ test('mail writes the login notice and explains why a message did not leave', as
   await mail.fallen({ id: 3, name: 'Escola Sul' }, { signin: 'refused' });
   assert.match(sent[2].text, /\nO site não aceitou o usuário e a senha guardados\. .*\n/);
   assert.match(sent[2].text, /\n4\. Se a página oferecer, guarde o usuário e a senha de novo\.\n/);
+  // Quando entrar era só clicar no botão do site, não há senha guardada para citar.
+  await mail.fallen({ id: 3, name: 'Escola Sul' }, { signin: 'refused', click: true });
+  assert.match(sent[3].text, /\nA One Door clicou no botão de entrar do site, e ele não aceitou o usuário e a senha que lembrava\.\n/);
+  assert.match(sent[3].text, /\n4\. Se a página oferecer, aceite que a One Door entre sozinha de novo\.\n/);
+  assert.doesNotMatch(sent[3].text, /guardad/);
   // Sem ninguém para receber, o servidor de envio nem é procurado, e a senha guardada continua fechada.
   await mail.save({ to: '' });
   const used = made.length;
   await assert.rejects(mail.fallen({ id: 3, name: 'Escola Sul' }), refused('no_recipients'));
   await assert.rejects(mail.test(), refused('no_recipients'));
-  assert.deepEqual([made.length, sent.length], [used, 3]);
+  assert.deepEqual([made.length, sent.length], [used, 4]);
   assert.deepEqual([(await mail.test('rui@x.test')).to, made.length], [['rui@x.test'], used + 1], 'a test can go to an address that is not on the list');
 
   for (const [code, reason] of [['EAUTH', 'auth'], ['EDNS', 'dns'], ['ETIMEDOUT', 'connect'], ['ESOCKET', 'connect'], ['ETLS', 'tls'], ['EENVELOPE', 'envelope'], ['EOUTRO', 'other']]) {
@@ -664,36 +669,44 @@ test('operate hides what is written in a password field', () => {
   assert.deepEqual(operate.veil(lines, new Set(), []), lines);
 });
 
-// Uma pessoa entrando em um site de mentira. Conta os acontecimentos como o observador da página conta.
+// Uma pessoa entrando em um site de mentira. Conta os acontecimentos como o observador da página conta. "buttons" são os
+// botões que a leitura da tela mostraria, e "drawn" é o campo de uma tela desenhada, que não diz o que tem escrito.
 function someone() {
   const events = [];
   let time = 1000;
   let docs = 0;
   return {
     events,
-    page(fields, origin = 'https://escola.test') {
+    page(fields, origin = 'https://escola.test', buttons = []) {
       const doc = `d${++docs}`;
       const full = new Set(fields.filter((f) => f.full).map((f) => f.key));
       const typed = new Set();
       const seen = new Set(fields.filter((f) => !f.hidden).map((f) => f.key));
       const numbers = new Map(fields.map((f, at) => [f.key, at + 1]));
       const number = (key) => (numbers.has(key) || numbers.set(key, numbers.size + 1), numbers.get(key));
-      const about = ({ key, full: _, hidden: __, ...el }) => ({ n: number(key), tag: 'input', ...el, typed: typed.has(key) || undefined });
+      const about = ({ key, full: _, hidden: __, drawn: ___, ...el }) => ({ n: number(key), tag: 'input', ...el, typed: typed.has(key) || undefined });
       const field = (key) => about(fields.find((f) => f.key === key));
+      const items = () => [...fields.filter((f) => seen.has(f.key)).map((f) => `field:${f.type || 'text'} ${f.label || ''}`), ...buttons.map((text) => `button:${text}`)];
       const tell = (on, el, extra) => {
         const visible = fields.filter((f) => seen.has(f.key));
         const form = visible.filter((f) => full.has(f.key)).map(about);
-        events.push({ on, doc, origin, at: (time += 1000), waits: visible.some((f) => f.masked), el, fields: visible.map((f) => number(f.key)), form, ...extra });
+        const empty = visible.some((f) => f.masked && !f.drawn && !full.has(f.key)) || undefined;
+        events.push({ on, doc, origin, at: (time += 1000), waits: visible.some((f) => f.masked), empty, el, fields: visible.map((f) => number(f.key)), form, ...extra });
         return actions;
       };
       const other = (tag, el) => ({ n: number(`${tag} ${el.id || el.text || el.label}`), tag, ...el });
       const actions = {
+        // O que a primeira leitura da abertura guardaria desta tela.
+        first: () => session.shape({ items: items() }).features,
         type: (key) => (full.add(key), typed.add(key), tell('type', field(key))),
         enter: (key) => tell('enter', field(key)),
-        click: (el, extra) => tell('click', other('button', { type: 'button', ...el }), extra),
+        // O observador manda a tela junto com o clique em um botão de verdade.
+        click: (el, extra = {}) => tell('click', other('button', { type: 'button', ...el }), { ...(extra.vague || extra.choice ? {} : { seen: items() }), ...extra }),
         pick: (el, extra) => tell('pick', other(el.type ? 'input' : 'select', el), extra),
         show: (key) => (seen.add(key), actions),
         hide: (key) => (seen.delete(key), actions),
+        // O próprio site escreveu no campo, como faz um teclado desenhado por ele.
+        draw: (key) => (full.add(key), actions),
       };
       return actions;
     },
@@ -786,6 +799,67 @@ test('signin turns what a person did to get in into steps', () => {
     'nobody typed anything': [(w) => w.page([USER, PASS]).click({ text: 'Ajuda' }), null],
   };
   for (const [name, [play, expected]] of Object.entries(cases)) assert.equal(seen(play), expected, name);
+});
+
+// Uma tela desenhada, como a de um site feito em Flutter: três campos sem nome, que não dizem o que têm escrito, e os botões.
+const DRAWN = [{ key: 'a', drawn: true }, { key: 'b', drawn: true }, { key: 'c', drawn: true }];
+const PAINTED = ['VERSÃO ANTIGA', 'ENTRAR', 'Esqueci minha senha'];
+const PRESS = { tag: 'flt-semantics', role: 'button', label: 'ENTRAR' };
+
+test('signin learns the one click that got somebody in, when the site already remembers the user and the password', () => {
+  const drawn = (w) => w.page(DRAWN, undefined, PAINTED);
+  const plain = (w, fields) => w.page(fields, undefined, ['Entrar', 'Esqueci minha senha']);
+  const inside = (w) => w.page([{ key: 's', type: 'text', label: 'Buscar' }], undefined, ['Cadastros', 'Relatórios', 'Confirmar', 'Sair']);
+  const kept = [{ ...USER, full: true }, { ...PASS, full: true }];
+  // Cada caso devolve a tela de login conhecida, ou várias. O que se aprende sai dos acontecimentos e delas.
+  const cases = {
+    'a drawn screen, and the button of the site': [(w, page = drawn(w)) => (page.click(PRESS), inside(w).click({ text: 'Cadastros' }), page.first()), 'press ! ENTRAR'],
+    'a common form that the site brought filled': [(w, page = plain(w, kept)) => (page.click(GO), page.first()), 'press ! Entrar'],
+    'a mark made on the way stays': [
+      (w, page = plain(w, kept)) => (page.pick({ id: 'lembrar', label: 'Lembrar', type: 'checkbox' }, { checked: true }).click(GO), page.first()),
+      'pick Lembrar=true | press ! Entrar',
+    ],
+    'clicked twice, it is one step': [(w, page = drawn(w)) => (page.click(PRESS).click(PRESS), page.first()), 'press ! ENTRAR'],
+    // O teclado desenhado pelo site continua sem ter como repetir: o campo da senha estava em branco no primeiro clique.
+    'a keypad that fills the password': [
+      (w, page = plain(w, [{ ...USER, full: true }, PASS])) => (page.click({ text: '7' }).draw('p').click({ text: '2' }).click(GO), page.first()),
+      'keypad',
+    ],
+    'a password field in blank in sight': [(w, page = w.page([USER, PASS], undefined, ['Entrar com outra conta'])) => (page.click({ text: 'Entrar com outra conta' }), page.first()), null],
+    // A abertura começou dentro e quem clicou foi mais rápido que a leitura: vale a tela de login guardada do sistema.
+    'a login screen the system already knew': [(w, page = drawn(w), home = inside(w)) => (page.click(PRESS), [home.first(), page.first()]), 'press ! ENTRAR'],
+    'a click on a screen that is not the one of the login': [(w, page = drawn(w)) => (inside(w).click({ text: 'Acessar' }), page.first()), null],
+    'a button that does not look like signing in': [(w, page = drawn(w)) => (page.click({ ...PRESS, label: 'VERSÃO ANTIGA' }), page.first()), null],
+    'a button that closes a notice on the login screen': [(w, page = drawn(w)) => (page.click({ ...PRESS, label: 'OK' }), page.first()), null],
+    // Com a senha à vista em um campo, o botão que a envia pode dizer outra coisa.
+    'a common form whose button only goes on': [(w, page = plain(w, kept)) => (page.click(NEXT), page.first()), 'press ! Continuar'],
+    'a drawn screen whose button only goes on': [(w, page = drawn(w)) => (page.click({ ...PRESS, label: 'Continuar' }), page.first()), null],
+    'somebody typed something': [(w, page = drawn(w)) => (page.type('a').click(PRESS), page.first()), null],
+    'a click that hit no button': [(w, page = drawn(w)) => (page.click(PRESS, { vague: true }), page.first()), null],
+    'nobody knows which screen the opening found': [(w, page = drawn(w)) => (page.click(PRESS), null), null],
+  };
+  for (const [name, [play, expected]] of Object.entries(cases)) {
+    const person = someone();
+    const first = play(person);
+    assert.equal(brief(signin.tidy(person.events, first && (Array.isArray(first[0]) ? first : [first]))), expected, name);
+  }
+
+  // O passo leva só o que descreve o botão. Sem campo, não há o que guardar nem o que passar adiante. Ele tem um nome só
+  // dele, "press": uma versão anterior, que não conhece esta receita, apertaria um "click" a cada abertura sem contar a
+  // tentativa, e um nome que ela não conhece não faz nada nela.
+  const person = someone();
+  const page = drawn(person);
+  page.click(PRESS);
+  const { steps } = signin.tidy(person.events, [page.first()]);
+  assert.deepEqual(steps, [{ do: 'press', last: true, origin: 'https://escola.test', el: { tag: 'flt-semantics', type: 'button', role: 'button', label: 'ENTRAR' } }]);
+  assert.deepEqual([signin.clickOnly(steps), signin.fieldsOf(steps), signin.assemble(steps, { f1: 'sobra' })], [true, [], {}]);
+  const typed = someone();
+  typed.page([USER, PASS]).type('u').type('p').click(GO);
+  const known = signin.tidy(typed.events).steps;
+  assert.equal(signin.clickOnly(known), false);
+  // Diante dos passos com usuário e senha, o clique sozinho é só uma parte: eles continuam valendo enquanto servirem.
+  assert.deepEqual([signin.covers(known, steps), signin.covers(steps, known), signin.covers(steps, steps)], [true, false, false]);
+  assert.deepEqual([signin.carry({ steps: known, values: { f1: 'ana', f2: 'x' } }, steps), signin.carry({ steps, values: {} }, steps)], [null, {}]);
 });
 
 test('signin names the fields, joins the values and never carries a password to another address', () => {
@@ -898,6 +972,88 @@ test('logins keep the values sealed and stop presenting a password that failed',
   again.forget(id);
   assert.equal(later.view(id).can, false);
   again.close();
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('logins take the click that got somebody in only over steps that just failed, and drop a doubt only with proof', async () => {
+  const dir = temp();
+  const store = openStore(path.join(dir, 'a.db'));
+  const logs = [];
+  const logins = createLogins({ store, secrets: vault(), log: (line) => logs.push(line) });
+  const { id } = store.add({ name: 'Ponto', url: 'https://escola.test' });
+  const json = (steps) => JSON.parse(JSON.stringify(steps));
+  const typed = (user = USER) => {
+    const person = someone();
+    person.page([user, PASS]).type('u').type('p').click(GO);
+    return json(signin.tidy(person.events).steps);
+  };
+  const press = (label = 'ENTRAR') => [{ do: 'press', last: true, origin: 'https://escola.test', el: { tag: 'flt-semantics', role: 'button', label } }];
+  const state = () => {
+    const { can, click, saved, paused, fields } = logins.view(id);
+    return [can, !!click, saved, paused, fields.length];
+  };
+
+  // Sem nada guardado, o clique aprendido é só uma oferta. Aceitar não pede valor nenhum.
+  assert.equal(await logins.learn(id, { steps: press() }), null);
+  assert.deepEqual([state(), logins.offers(id), logins.ready(id)], [[true, true, false, null, 0], true, false]);
+  await logins.save(id, {});
+  assert.deepEqual([state(), logins.offers(id), logins.ready(id), await logins.begin(id)], [[true, true, true, null, 0], false, true, { steps: press(), values: {}, before: null }]);
+  logins.finish(id, { result: 'entered', typed: true }, null);
+
+  // O clique falhou uma vez: para, como a senha recusada. O mesmo clique, dado por alguém que entrou, solta a pausa.
+  logins.finish(id, { result: 'changed', typed: true }, (await logins.begin(id)).before);
+  assert.deepEqual([state(), logins.ready(id)], [[true, true, true, 'changed', 0], false]);
+  assert.equal(await logins.learn(id, { steps: press() }), 'alone');
+  assert.deepEqual([state(), await logins.learn(id, { steps: press() })], [[true, true, true, null, 0], null]);
+  // Foi preciso digitar: só o clique estava guardado, e falta a pessoa informar o usuário e a senha.
+  assert.equal(await logins.learn(id, { steps: typed() }), null);
+  assert.deepEqual([state(), logins.offers(id)], [[true, false, false, null, 2], true]);
+  await logins.save(id, { f1: 'ana', f2: 'sénha-guardada' });
+
+  // Com o usuário e a senha guardados e sem falha agora há pouco, o clique sozinho não toma o lugar deles.
+  assert.equal(await logins.learn(id, { steps: press() }), null);
+  assert.deepEqual([state(), (await logins.begin(id)).values], [[true, false, true, null, 2], { f1: 'ana', f2: 'sénha-guardada' }]);
+  logins.finish(id, { result: 'changed', typed: false }, null);
+  // Eles acabaram de não servir para a tela, sem nem serem apresentados: o que a pessoa fez para entrar vale mais. O usuário
+  // e a senha saem, porque não têm mais onde entrar.
+  assert.equal(await logins.learn(id, { steps: press() }, { stale: true }), 'alone');
+  assert.deepEqual([state(), await logins.begin(id)], [[true, true, true, null, 0], { steps: press(), values: {}, before: null }]);
+  logins.finish(id, { result: 'entered', typed: true }, null);
+  assert.ok(logs.includes('saved login of Ponto: the button of the site is enough from now on'));
+
+  // Passos novos com os mesmos campos: os valores passam. Só a pausa que dizia que a tela era outra sai junto.
+  await logins.learn(id, { steps: typed() });
+  await logins.save(id, { f1: 'ana', f2: 'sénha-guardada' });
+  store.pauseLogin(id, 'changed');
+  assert.equal(await logins.learn(id, { steps: typed({ ...USER, id: 'novo' }) }), 'alone');
+  assert.deepEqual([state(), (await logins.begin(id)).values], [[true, false, true, null, 2], { f1: 'ana', f2: 'sénha-guardada' }]);
+  logins.finish(id, { result: 'refused', typed: true }, null);
+  assert.equal(await logins.learn(id, { steps: typed({ ...USER, id: 'outro' }) }), null);
+  assert.equal(logins.view(id).paused, 'refused', 'new steps do not prove that the password is right');
+  assert.equal(await logins.learn(id, { steps: typed({ ...USER, id: 'mais' }) }, { stale: true }), null, 'not even when the old ones did not fit the screen');
+  // Sem pausa, os passos que não serviram para a tela dão lugar aos novos, e a próxima entrada já é sozinha.
+  store.pauseLogin(id, null);
+  assert.equal(await logins.learn(id, { steps: typed({ ...USER, id: 'quarto' }) }, { stale: true }), 'alone');
+  assert.equal(await logins.learn(id, { steps: typed({ ...USER, id: 'quinto' }) }), null, 'new steps seen in a common opening say nothing to anybody');
+  assert.deepEqual((await logins.begin(id)).values, { f1: 'ana', f2: 'sénha-guardada' });
+  logins.finish(id, { result: 'refused', typed: true }, null);
+
+  // A dúvida sai quando o sistema abre já dentro. A recusa não, nem a dúvida em que alguém digitou outra senha.
+  assert.equal(logins.settled(id), false);
+  store.pauseLogin(id, 'unsure');
+  assert.deepEqual([logins.settled(id), logins.view(id).paused, logins.view(id).usedAt > 0], [true, null, true]);
+  assert.deepEqual([logins.retyped(id), logins.view(id).paused], [false, null], 'with no doubt, a typed password changes nothing');
+  store.pauseLogin(id, 'unsure');
+  assert.deepEqual([logins.retyped(id), logins.view(id).paused, logins.settled(id)], [true, 'retyped', false]);
+  logins.proved(id);
+  assert.deepEqual([logins.view(id).paused, logins.ready(id), logins.offers(id)], ['retyped', false, true]);
+  assert.equal(logins.resume(id).paused, null);
+
+  // O log de uma dúvida diz que tela veio depois, sem nada do site.
+  logins.finish(id, { result: 'unsure', typed: true, after: { same: true, fields: 2, hides: true, busy: true, late: true } }, (await logins.begin(id)).before);
+  assert.equal(logs.at(-1), 'saved login of Ponto: unsure (then came the same address, 2 kind(s) of field, one that hides the text, the site still answering, after the whole wait)');
+  assert.ok(!/guardada/.test(logs.join('\n')));
+  store.close();
   fs.rmSync(dir, { recursive: true });
 });
 

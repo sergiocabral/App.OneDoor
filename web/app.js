@@ -99,24 +99,44 @@ const NOTES = {
   already_in: ['Você já está dentro. O login está guardado.', 'good'],
   back_in: ['Login refeito.', 'good'],
   signed_alone: ['Entrei com o usuário e a senha guardados.', 'good'],
+  learned_alone: ['Pronto. Vi como se entra neste site agora, e da próxima vez entro sozinha.', 'good'],
+  not_learned: [
+    'Você está dentro, mas não vi como entrou, e o usuário e a senha guardados continuam sem servir para a tela deste site. Da próxima vez, entre digitando os dois e clique em Já entrei.',
+    'warn',
+  ],
   confirm: ['Fechei e abri de novo. Você continua dentro do sistema?'],
   asked_again: ['O site pediu login de novo depois de reabrir.', 'warn'],
 };
 // O mesmo aviso de login, quando a entrada com o usuário e a senha guardados não resolveu.
 const SIGNIN = {
   refused: 'O site não aceitou o usuário e a senha guardados. Troque a senha guardada ou entre pela tela e clique em Já entrei.',
-  changed: 'A tela de entrada deste site mudou, e não consegui entrar sozinha. Entre pela tela e clique em Já entrei.',
+  changed: 'A tela de entrada deste site mudou, e não consegui entrar sozinha. Entre pela tela e clique em Já entrei: assim eu aprendo o jeito novo.',
   unsure: 'Usei o usuário e a senha guardados, e o site mostrou outra tela. Se ele pedir um código, termine por aqui e clique em Já entrei.',
-  paused: 'O site pediu login, e a senha guardada está parada desde que falhou. Troque, tente mais uma vez ou entre pela tela.',
+  paused: 'O site pediu login, e não estou entrando sozinha aqui desde a última vez que a entrada falhou. Troque a senha guardada, peça mais uma tentativa ou entre pela tela e clique em Já entrei.',
   secret: 'A senha guardada não abre mais nesta máquina. Guarde de novo ou entre pela tela e clique em Já entrei.',
 };
-// A mesma explicação para quem está em Configurar.
+// E quando o que a One Door faz para entrar é só clicar no botão do site, que lembra o usuário e a senha.
+const SIGNIN_CLICK = {
+  refused: 'Cliquei no botão de entrar do site, e ele não aceitou o usuário e a senha que lembrava. Entre pela tela e clique em Já entrei.',
+  changed: 'Não consegui entrar pelo botão do site, como das outras vezes. Entre pela tela e clique em Já entrei: assim eu aprendo o jeito novo.',
+  unsure: 'Cliquei no botão de entrar do site, e ele mostrou outra tela. Se ele pedir mais alguma coisa, termine por aqui e clique em Já entrei.',
+  paused: 'O site pediu login, e não estou entrando sozinha aqui desde a última vez que a entrada falhou. Peça mais uma tentativa ou entre pela tela e clique em Já entrei.',
+};
+// A mesma explicação para quem está em Configurar: o que houve e o que fazer.
 const PAUSED = {
   refused: 'O site não aceitou o usuário e a senha guardados, e parei de tentar. Se a senha mudou, troque aqui.',
-  changed: 'A tela de entrada do site mudou. Informe de novo o usuário e a senha.',
-  unsure: 'Depois da senha, o site mostrou uma tela que não conheço, e parei de tentar. Pode ser um pedido de código.',
-  stopped: 'A entrada foi interrompida duas vezes seguidas, e parei de tentar.',
+  changed: 'A tela de entrada do site mudou, e parei de tentar. Informe de novo o usuário e a senha.',
+  unsure:
+    'Usei o usuário e a senha guardados, e o site mostrou uma tela que não conheço, como um pedido de código. Sem saber se ele aceitou, parei de entrar sozinha. Se o sistema abrir já dentro da próxima vez, volto sozinha. Para voltar antes, clique em Tentar na próxima abertura.',
+  retyped:
+    'Uma entrada minha ficou em dúvida e, depois disso, alguém digitou a senha pela tela. Sem saber se a senha guardada ainda vale, parei de usá-la. Se ela continua a mesma, clique em Tentar na próxima abertura. Se mudou, troque aqui.',
+  stopped: 'A entrada foi interrompida duas vezes seguidas, e parei de tentar. Para voltar, clique em Tentar na próxima abertura.',
   secret: 'A senha guardada não abre mais nesta máquina. Informe de novo.',
+};
+const PAUSED_CLICK = {
+  unsure:
+    'Cliquei no botão de entrar do site, e ele mostrou uma tela que não conheço. Sem saber se entrou, parei de tentar. Se o sistema abrir já dentro da próxima vez, volto sozinha. Para voltar antes, clique em Tentar na próxima abertura.',
+  other: 'Cliquei no botão de entrar do site e não entrei, e parei de tentar. Abra o sistema, entre pela tela e clique em Já entrei: assim eu aprendo de novo. Ou clique em Tentar na próxima abertura.',
 };
 const CANNOT = {
   code: 'Este site pede um código ou uma conferência a cada entrada. Isso só uma pessoa resolve.',
@@ -358,6 +378,8 @@ function showEnd() {
 
 // Com o usuário e a senha guardados, e sem falha desde então.
 const alone = ({ login }) => login.saved && !login.paused;
+// Quando entrar é só clicar no botão do site, aceitar a oferta não pede valor nenhum.
+const armAlone = (system) => api(`/api/systems/${system.id}/login`, { values: {} });
 
 // O que vale para o sistema além do estado do login: os tipos, a saída para a internet e a entrada automática.
 function chips(system) {
@@ -366,7 +388,8 @@ function chips(system) {
     ...types.map((type) => h('span', { class: 'chip', text: type })),
     exit ? h('span', { class: 'chip exit', text: `Sai por ${exit}` }) : null,
     alone(system) && !asks ? h('span', { class: 'chip alone', text: 'Entra sozinha' }) : null,
-    login.saved && login.paused ? h('span', { class: 'chip stopped', text: login.paused === 'refused' ? 'Senha recusada' : 'Senha parada' }) : null,
+    // O contrário de "Entra sozinha": o motivo e o que fazer estão em Configurar.
+    login.saved && login.paused ? h('span', { class: 'chip stopped', text: login.paused === 'refused' && !login.click ? 'Senha recusada' : 'Não entra sozinha' }) : null,
   ].filter(Boolean);
 }
 
@@ -884,15 +907,35 @@ function aloneZone(system, fail) {
     }
   };
   const change = (text) => h('button', { type: 'button', class: 'light', text, disabled: !login.can, onclick: () => loginForm(system) });
-  const drop = () => twice(h('button', { type: 'button', class: 'danger', text: 'Apagar a senha' }), 'Confirmar: apagar', run('forget', `O usuário e a senha de ${system.name} foram apagados.`));
+  // Só o clique no botão do site: não há usuário nem senha guardados aqui, e nada para trocar.
+  const { click } = login;
+  const drop = () =>
+    click
+      ? twice(h('button', { type: 'button', class: 'danger', text: 'Parar de entrar sozinha' }), 'Confirmar: parar', run('forget', `A One Door não entra mais sozinha em ${system.name}.`))
+      : twice(h('button', { type: 'button', class: 'danger', text: 'Apagar a senha' }), 'Confirmar: apagar', run('forget', `O usuário e a senha de ${system.name} foram apagados.`));
+  const resume = () => h('button', { type: 'button', class: 'light', text: 'Tentar na próxima abertura', onclick: run('resume', 'Na próxima vez que o site pedir login, a One Door tenta de novo.') });
   let text;
   let buttons = [];
   if (login.saved && login.paused) {
-    text = `${PAUSED[login.paused] || PAUSED.stopped}${login.why ? ` ${CANNOT[login.why] || ''}` : ''}`;
-    buttons = [drop(), h('button', { type: 'button', class: 'light', text: 'Tentar na próxima abertura', onclick: run('resume', 'Na próxima vez que o site pedir login, a One Door tenta de novo.') }), change('Trocar a senha')];
+    text = click ? PAUSED_CLICK[login.paused] || PAUSED_CLICK.other : `${PAUSED[login.paused] || PAUSED.stopped}${login.why ? ` ${CANNOT[login.why] || ''}` : ''}`;
+    buttons = click ? [drop(), resume()] : [drop(), resume(), change('Trocar a senha')];
   } else if (login.saved) {
-    text = 'Quando o site pede login, a One Door entra com o usuário e a senha guardados.';
-    buttons = [drop(), change('Trocar a senha')];
+    text = click
+      ? 'Quando o site pede login, a One Door clica no botão de entrar dele. O usuário e a senha ficam com o site, que lembra os dois.'
+      : 'Quando o site pede login, a One Door entra com o usuário e a senha guardados.';
+    buttons = click ? [drop()] : [drop(), change('Trocar a senha')];
+  } else if (login.can && click) {
+    text = 'A One Door já viu como se entra neste site: basta o botão de entrar dele, porque o site lembra o usuário e a senha. Se você quiser, ela clica sozinha quando o site pedir login.';
+    const arm = async () => {
+      try {
+        await armAlone(system);
+        hide();
+        flash(`Pronto. Quando ${system.name} pedir login, a One Door entra sozinha.`, 'good');
+      } catch (error) {
+        fail(error);
+      }
+    };
+    buttons = [h('button', { type: 'button', class: 'light', text: 'Entrar sozinha', onclick: arm })];
   } else if (login.can) {
     text = 'A One Door já viu como se entra neste site. Guarde o usuário e a senha, e ela entra sozinha quando o site pedir login.';
     buttons = [change('Guardar usuário e senha')];
@@ -1602,7 +1645,9 @@ function renderScreen() {
     content = () => spinner('Testando o login', 'Espero o site terminar de carregar, fecho e abro de novo para ver se o login ficou guardado.');
   } else if (open.state === 'signing') {
     key = 'signing';
-    content = () => spinner(`Entrando em ${open.name}…`, 'O site pediu login. A One Door está entrando com o usuário e a senha guardados.');
+    // Quando entrar é só clicar no botão do site, não há usuário nem senha guardados aqui.
+    const how = system && system.login.click ? 'pelo botão do site, que lembra o usuário e a senha' : 'com o usuário e a senha guardados';
+    content = () => spinner(`Entrando em ${open.name}…`, `O site pediu login. A One Door está entrando ${how}.`);
   } else if (open.state === 'closing') {
     key = 'closing';
     content = () => spinner('Fechando…');
@@ -1667,35 +1712,58 @@ function renderStrip() {
     build = () => ['warn', loadFailed(open.note.detail)];
   } else if (code === 'login_lost' || code === 'login_maybe') {
     const saved = system && system.login.saved;
+    // Quando entrar é só clicar no botão do site, não há senha guardada aqui para trocar.
+    const click = !!(saved && system.login.click);
     // Sem tentativa agora há pouco, vale mais uma. Depois de uma recusa, o que resolve é trocar a senha guardada.
     const retry = saved && (!open.signin || open.signin === 'paused');
-    const change = saved && ['refused', 'paused', 'secret'].includes(open.signin);
-    key = `${code}-${open.signin}-${retry}-${change}`;
+    const change = saved && !click && ['refused', 'paused', 'secret'].includes(open.signin);
+    key = `${code}-${open.signin}-${retry}-${change}-${click}`;
     build = () => [
       NOTES[code][1] || '',
-      SIGNIN[open.signin] || NOTES[code][0],
+      (click ? SIGNIN_CLICK : SIGNIN)[open.signin] || NOTES[code][0],
       change ? h('button', { type: 'button', text: 'Trocar a senha guardada', onclick: () => loginForm(system) }) : null,
-      retry ? h('button', { type: 'button', class: 'light', text: 'Usar a senha guardada', onclick: () => signIn(open).catch((error) => toast(problem(error))) }) : null,
+      retry ? h('button', { type: 'button', class: 'light', text: click ? 'Tentar entrar sozinha' : 'Usar a senha guardada', onclick: () => signIn(open).catch((error) => toast(problem(error))) }) : null,
     ];
   } else if (open.learned && system && declined !== open.id) {
     // O login deu certo, e a One Door viu em quais campos: é a hora de oferecer.
     const again = system.login.saved;
-    key = `learned-${again}-${system.asks}-${code === 'asks_always'}`;
+    // Ou viu que bastou o botão do site, que lembra o usuário e a senha: aí não há valor nenhum para informar.
+    const click = !again && !!system.login.click;
+    const doubt = ['unsure', 'retyped'].includes(system.login.paused);
+    key = `learned-${again}-${system.asks}-${code === 'asks_always'}-${click}-${doubt}`;
+    const accept = async () => {
+      try {
+        await armAlone(system);
+        // O site está pedindo login agora: a One Door já entra.
+        if (open.state === 'open' && open.verdict !== 'inside') await signIn(open);
+        else toast(`Pronto. Quando ${system.name} pedir login, a One Door entra sozinha.`);
+      } catch (error) {
+        toast(problem(error));
+      }
+    };
     build = () => [
       'good',
-      again
-        ? 'Pronto. A senha guardada antes parou de funcionar. Quer guardar a nova?'
-        : code === 'asks_always'
-          ? 'Anotado: este site pede login a cada abertura. Guarde o usuário e a senha, e a One Door entra sozinha.'
-          : system.asks
-            ? 'Pronto. Este site pede login a cada abertura, e a One Door pode entrar sozinha.'
-            : 'Pronto. O login ficou guardado. Se ele vencer, a One Door pode entrar sozinha.',
-      h('button', { type: 'button', text: again ? 'Trocar a senha guardada' : 'Guardar usuário e senha', onclick: () => loginForm(system) }),
+      click
+        ? 'Pronto. Neste site bastou o botão de entrar, porque ele lembra o usuário e a senha. Quer que a One Door clique nele sozinha quando o site pedir login?'
+        : again
+          ? doubt
+            ? 'Pronto. Como alguém digitou a senha pela tela, não sei se a guardada ainda vale. Quer guardar a de agora?'
+            : 'Pronto. A senha guardada antes parou de funcionar. Quer guardar a nova?'
+          : code === 'asks_always'
+            ? 'Anotado: este site pede login a cada abertura. Guarde o usuário e a senha, e a One Door entra sozinha.'
+            : system.asks
+              ? 'Pronto. Este site pede login a cada abertura, e a One Door pode entrar sozinha.'
+              : 'Pronto. O login ficou guardado. Se ele vencer, a One Door pode entrar sozinha.',
+      click
+        ? h('button', { type: 'button', text: 'Entrar sozinha', onclick: accept })
+        : h('button', { type: 'button', text: again ? 'Trocar a senha guardada' : 'Guardar usuário e senha', onclick: () => loginForm(system) }),
       h('button', { type: 'button', class: 'light', text: 'Agora não', onclick: () => ((declined = open.id), renderStrip()) }),
     ];
   } else if (code && NOTES[code]) {
-    key = code;
-    build = () => [NOTES[code][1] || '', NOTES[code][0]];
+    // "click": o que a One Door fez para entrar foi clicar no botão do site.
+    const pressed = code === 'signed_alone' && open.note.detail === 'click';
+    key = `${code}-${pressed}`;
+    build = () => [NOTES[code][1] || '', pressed ? 'Entrei pelo botão do site, que lembra o usuário e a senha.' : NOTES[code][0]];
   }
   if (key === stripKey) return;
   stripKey = key || null;

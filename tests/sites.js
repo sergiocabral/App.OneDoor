@@ -314,20 +314,30 @@ const RECUSA = (port, gate) =>
 // depois que alguém aperta o botão escondido que descreve a tela para um leitor de telas. Quem manda neles é o programa do
 // site, que só ouve um campo algum tempo depois do clique: o que entrou antes se perde. No jeito antigo, o botão fica dentro do
 // componente e o campo da senha só esconde o texto quando o programa o assume. No novo, ele já nasce assim, e a cópia da senha
-// que sobra na página fica em um campo comum. Com "bare", o campo da senha mostra o que se digita.
-const DESENHO = (bare) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ponto</title></head><body style="margin:0"><script>
+// que sobra na página fica em um campo comum. Com "bare", o campo da senha mostra o que se digita. Com "kept", o site lembra
+// o usuário e a senha de quem marcou "lembrar meus dados": os campos não têm nome, o que ele lembra aparece só na imagem e
+// só chega a um campo quando o programa o assume, e entrar é clicar no botão.
+const DESENHO = (bare, kept) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ponto</title></head><body style="margin:0"><script>
   const novo = location.search === '?novo';
   const bare = ${!!bare};
+  const kept = ${JSON.stringify(kept || null)};
   const make = (tag, parent, about = {}) => { const el = document.createElement(tag); for (const key in about) el.setAttribute(key, about[key]); parent.append(el); return el; };
   const at = (x, y, w, h) => 'position:absolute;left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;';
-  const OUTSIDE = [['field', 'Usuário', 460, 200, 360, 50], ['field', 'Senha', 460, 270, 360, 50], ['button', 'Mostrar senha', 775, 275, 40, 40],
-    ['button', 'Entrar', 590, 345, 100, 40], ['button', 'Esqueci minha senha', 560, 400, 160, 30]];
+  const OUTSIDE = kept
+    ? [['field', 'Usuário', 460, 160, 360, 50], ['field', 'Senha', 460, 230, 360, 50], ['button', '', 775, 235, 40, 40], ['field', 'Unidade', 460, 300, 360, 50],
+      ['check', 'Lembrar meus dados', 460, 365, 220, 30], ['button', 'Versão antiga', 460, 415, 170, 40], ['button', 'Entrar', 650, 415, 170, 40],
+      ['button', 'Esqueci minha senha', 560, 475, 160, 30]]
+    : [['field', 'Usuário', 460, 200, 360, 50], ['field', 'Senha', 460, 270, 360, 50], ['button', 'Mostrar senha', 775, 275, 40, 40],
+      ['button', 'Entrar', 590, 345, 100, 40], ['button', 'Esqueci minha senha', 560, 400, 160, 30]];
   const INSIDE = [['field', 'Buscar funcionário', 460, 100, 360, 50], ['button', 'Limpar', 775, 105, 40, 40],
     ['button', 'Registrar ponto', 460, 200, 160, 40], ['button', 'Espelho de ponto', 460, 260, 160, 40], ['button', 'Sair', 460, 320, 160, 40]];
-  const known = {}; // o que o programa do site sabe de cada campo
+  const known = kept ? { 'Usuário': kept.user, Senha: kept.password, Unidade: kept.unit } : {}; // o que o programa do site sabe de cada campo
   const heard = (name) => known[name];
+  const inputs = new Map();
   let screen = OUTSIDE, described = false, listening = null, wanted = null, canvas, copies, host;
-  const field = (name) => host.querySelector('input[aria-label="' + name + '"]');
+  const field = (name) => inputs.get(name);
+  // O meio de um campo ou de um botão da tela, para quem testa clicar nele como uma pessoa.
+  const spot = (name) => { const [, , x, y, w, h] = screen.find((one) => one[1] === name); return [x + w / 2, y + h / 2]; };
   const listen = (name) => {
     listening = name;
     const el = described ? field(name) : make('input', make('form', copies));
@@ -339,15 +349,20 @@ const DESENHO = (bare) => `<!doctype html><html lang="pt-BR"><head><meta charset
   };
   const focus = (name) => { if (name === wanted || name === listening) return; wanted = name; setTimeout(() => wanted === name && ((wanted = null), listen(name)), 200); };
   const draw = () => {
-    const pen = canvas.getContext('2d'); pen.clearRect(0, 0, 1366, 768); pen.font = '16px sans-serif'; host.replaceChildren();
+    const pen = canvas.getContext('2d'); pen.clearRect(0, 0, 1366, 768); pen.font = '16px sans-serif'; host.replaceChildren(); inputs.clear();
     for (const [kind, name, x, y, w, h] of screen) {
-      pen.strokeRect(x, y, w, h); pen.fillText(name, x + 10, y + 28);
+      // O que o site lembra de um campo só existe na imagem.
+      const drawn = kind === 'field' && kept && screen === OUTSIDE ? (name === 'Senha' ? '•'.repeat(String(known[name] || '').length) : known[name] || '') : name;
+      pen.strokeRect(x, y, w, h); pen.fillText(drawn, x + 10, y + 28);
       if (!described) continue;
       // O campo com um botão dentro deixa o mouse passar.
       const holds = screen.some((other) => other[0] === 'button' && other[2] > x && other[2] < x + w && other[3] >= y && other[3] < y + h);
-      const node = make('flt-semantics', host, { style: at(x, y, w, h) + 'pointer-events:' + (kind === 'field' && holds ? 'none' : 'all'), ...(kind === 'button' ? { role: 'button', 'aria-label': name } : {}) });
+      const about = kind === 'button' ? { role: 'button', ...(name ? { 'aria-label': name } : {}) } : kind === 'check' ? { role: 'checkbox', 'aria-checked': 'true', 'aria-label': name } : {};
+      const node = make('flt-semantics', host, { style: at(x, y, w, h) + 'pointer-events:' + (kind === 'field' && holds ? 'none' : 'all'), ...about });
       if (kind !== 'field') continue;
-      const input = make('input', node, { 'aria-label': name, 'data-semantics-role': 'text-field', autocomplete: 'off', autocorrect: 'off', style: at(0, 0, w, h) + 'box-sizing:border-box' });
+      const named = kept && screen === OUTSIDE ? {} : { 'aria-label': name };
+      const input = make('input', node, { ...named, 'data-semantics-role': 'text-field', autocomplete: 'off', autocorrect: 'off', style: at(0, 0, w, h) + 'box-sizing:border-box' });
+      inputs.set(name, input);
       if (novo && name === 'Senha' && !bare) input.type = 'password';
       input.onfocus = () => focus(name);
     }
@@ -393,7 +408,7 @@ function startSites() {
   const reports = [];
   const hits = [];
   const generation = { senha: 1, sessao: 1, qr: 1, codigo: 1, lento: 1, porta: 1, clinica: 1, carrega: 1, saida: 1 };
-  const account = { ...ACCOUNT, busy: false, bare: false };
+  const account = { ...ACCOUNT, busy: false, bare: false, kept: null };
   let scanned = false;
   let broken = true;
   let gate = 0; // porta de um endereço do mesmo site que recusa tudo, até a consulta que o navegador faz antes de enviar
@@ -496,7 +511,7 @@ function startSites() {
       return res.end('{"erro":"Senha incorreta"}');
     }
     if (path === '/icones/') return page(ICONES);
-    if (path === '/desenho/') return page(DESENHO(account.bare));
+    if (path === '/desenho/') return page(DESENHO(account.bare, account.kept));
     if (path === '/desenho/entrar') {
       const { user, password } = JSON.parse(await body(req));
       reports.push({ site: 'desenho', user, password });
@@ -749,7 +764,7 @@ function startSites() {
         account,
         // Cada teste começa sem os relatos do anterior.
         reset() {
-          Object.assign(account, ACCOUNT, { busy: false, bare: false });
+          Object.assign(account, ACCOUNT, { busy: false, bare: false, kept: null });
           reports.length = 0;
           hits.length = 0;
           broken = true;

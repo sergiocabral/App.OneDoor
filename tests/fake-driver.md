@@ -31,6 +31,8 @@ O texto de um evento `x` é lido como um comando:
 | `enter` | Entra com usuário e senha: `recorded` devolve os passos, com os campos **Usuário** e **Senha** |
 | `enter-more` | O mesmo, com o campo **Escola** a mais |
 | `enter-code` | Entra em um site que pede um código junto: `recorded` devolve `refused: "code"` |
+| `press` | Entra só com o botão do site, que já lembrava o usuário e a senha: `recorded` devolve um passo só, o clique |
+| `password` | Alguém digita em um campo de senha, sem entrar: sai o evento `keyed` |
 | `half` | Entrou, e o site ainda grava o que precisa: a tela não é a de login nem a de dentro |
 | `logout` | Volta para a tela de fora |
 | `fall` | O mesmo, com o aviso de que a página mudou (`moved`): o login caiu no meio do uso |
@@ -51,8 +53,9 @@ O texto de um evento `x` é lido como um comando:
 
 - `settle` e `capture` devolvem uma leitura pronta, no formato de [session.js](../server/session.md): a tela de fora tem campo de senha e o botão "entrar"; a de dentro tem menu e o botão "sair".
 - Com um aviso do site sem resposta, `capture` recusa com `dialog_open`, e `settle` devolve uma leitura vazia, com `blocked`.
-- `recorded` devolve, uma vez, como alguém entrou desde a pergunta anterior, com a tela em que a senha foi digitada.
-- `signin` registra os valores recebidos e termina conforme a senha: `errada` é recusada (`refused`), `codigo` leva a uma tela que pede um código (`unsure`), `muda` não acha os campos (`changed`, sem digitar), `sessao` encontra a sessão de volta (`entered`, sem digitar) e uma que começa com `demora` leva 1,5 s. Qualquer outra entra.
+- `recorded` devolve, uma vez, como alguém entrou desde a pergunta anterior, com a tela em que a senha foi digitada. Registra quantos rótulos tem cada tela de login que a fila mandou junto (`recorded`).
+- `signin` registra os valores recebidos e termina conforme a senha: `errada` é recusada (`refused`), `codigo` leva a uma tela que pede um código (`unsure`, com a descrição do que veio depois), `muda` não acha os campos (`changed`, sem digitar), `sessao` encontra a sessão de volta (`entered`, sem digitar) e uma que começa com `demora` leva 1,5 s. Qualquer outra entra. Com um passo só, o clique, não há senha: ele entra, a não ser que o site tenha esquecido o usuário e a senha (`stuck`, no arquivo em que o site de mentira lembra o login), e aí termina em `changed` com o clique já dado.
+- `enter`, `enter-more` e `enter-code` mandam antes o evento `keyed`, como o observador de verdade faz quando alguém digita em um campo de senha.
 - `screen` manda um quadro na hora e outro a cada 80 ms enquanto estiver ligado. O quadro é sempre o mesmo JPEG mínimo.
 - `nav` só registra o pedido. A ação `fault` falha com o código `EACCES`, como o sistema operacional falharia: é o que testa a resposta a uma falha interna. `tab` registra e, ao fechar, tira uma aba da lista. `dialog` registra e avisa que o aviso do site foi respondido. Sem `id` e sem aviso aberto, recusa com `no_dialog`.
 

@@ -39,8 +39,11 @@ Systems
                                       Without options, whether One Door signs in by itself there, and the fields the
                                       site asks for. The saved values never come back. --stdin saves them: one value
                                       per line, in the order of "fields". An empty line keeps the value already saved.
-                                      --forget erases them. --resume tries them again after a refusal paused them.
-                                      The fields are known after somebody signs in once with a user and a password.
+                                      "click": true means that the site remembers the user and the password and its
+                                      own button is enough: there is no field, and --stdin with no line turns it on.
+                                      --forget erases what is saved. --resume lets One Door try again after a failure
+                                      made it stop: "paused" says which one. All of this is known only after
+                                      somebody signs in once on the page or by this command.
   note SYSTEM [TEXT] [--stdin] [--remove N]
                                       Without TEXT, the notes of the system. With TEXT, one more note: what you
                                       learned about the system, so that nobody has to find it out again.
@@ -70,7 +73,8 @@ Opening
                                       user and a password saved, One Door signs in instead, and "signin" is "entered".
   up OPENING                          You looked and the page is signed in: remember how it looks. Use it after
                                       signing in yourself, so that the next openings know that the login is there.
-  enter OPENING                       Sign in now with the saved user and password, even if a refusal paused them.
+                                      "hint" says what One Door learned from that sign-in, when there is something.
+  enter OPENING                       Sign in now with what One Door keeps for the system, even if a failure paused it.
 
 Reading (OPENING is the number given by "open", or the word "current" for whatever is open now)
   snapshot OPENING [--ref REF] [--depth N] [--find TEXT] [--max CHARS] [--plain]
@@ -162,8 +166,15 @@ const SIGNIN = {
   refused: 'The site refused the saved user and password, and One Door will not present them again until somebody saves new ones.',
   changed: 'The login screen is not the one One Door knows. It learns the new one when somebody signs in.',
   unsure: 'The saved user and password were typed and the screen that came next is unknown: it may be asking for a code.',
-  paused: 'The saved user and password are paused since they last failed. See: onedoor login SYSTEM',
+  paused: 'One Door does not sign in by itself on this system since the last time it failed. See: onedoor login SYSTEM',
   secret: 'The saved password cannot be opened on this machine any more and has to be saved again.',
+};
+
+// O que a One Door aprendeu, ou não, quando alguém confirmou que entrou.
+const TAUGHT = {
+  learned_alone: 'One Door saw how the sign-in went this time and does it by itself from now on.',
+  not_learned:
+    'One Door did not see how the sign-in went, and what it keeps does not fit the login screen of this site: the next opening asks for a login again. Tell the person: next time, sign in on the page by typing the user and the password, and click Já entrei.',
 };
 
 // O aviso por e-mail é opcional e pode falhar. Quando ninguém foi avisado, a dica começa pedindo à IA que conte à pessoa.
@@ -414,7 +425,8 @@ const COMMANDS = {
       if (known.status !== 200 || !how.length) return answer(known);
       const { fields } = known.body.login;
       // Um valor por linha, na ordem dos campos. Só a quebra de linha é tirada: um espaço pode fazer parte da senha.
-      const lines = (await stdin()).split('\n').map((line) => line.replace(/\r$/, ''));
+      // Sem campo nenhum, o botão do site basta, e não há linha para ler.
+      const lines = fields.length ? (await stdin()).split('\n').map((line) => line.replace(/\r$/, '')) : [];
       if (fields.length && lines.length !== fields.length) {
         throw usage(`Give ${fields.length} line(s), in this order: ${fields.map((field) => field.label).join(', ')}.`);
       }
@@ -516,12 +528,12 @@ const COMMANDS = {
     positionals: 1,
     run: async ({ positionals }) => {
       const id = await openingId(positionals[0]);
-      return answer(await post(`/api/openings/${id}/confirm`, { inside: true }), ({ opening }) => ({
-        opening: opening.id,
-        ...outlook(opening),
-        // Quem entrou usou usuário e senha, e a One Door viu em quais campos.
-        ...(opening.learned ? { hint: `One Door can sign in by itself next time. If the person wants it, save the user and the password with: onedoor login ${opening.system} --stdin` } : {}),
-      }));
+      return answer(await post(`/api/openings/${id}/confirm`, { inside: true }), ({ opening }) => {
+        // Quem entrou usou usuário e senha, e a One Door viu em quais campos. Ou bastou o botão do site, e não há campo.
+        const offer = `One Door can sign in by itself next time. If the person wants it, run: onedoor login ${opening.system} --stdin, with one line for each field that "onedoor login ${opening.system}" shows. With no field, the button of the site is enough, and there is nothing to type.`;
+        const hint = opening.learned ? offer : TAUGHT[opening.note && opening.note.code];
+        return { opening: opening.id, ...outlook(opening), ...(hint ? { hint } : {}) };
+      });
     },
   },
   enter: {

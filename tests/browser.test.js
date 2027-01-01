@@ -10,6 +10,9 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { startServer, startMail, until, sleep, browsersAlive, noBrowser } = require('./helpers');
 const { startSites, startProxy, startSocks, ACCOUNT, BOLETIM, BOLETO } = require('./sites');
+const { openStore } = require('../server/store');
+const { createSecrets } = require('../server/secret');
+const { createLogins } = require('../server/logins');
 
 let sites;
 test.before(async () => {
@@ -60,6 +63,16 @@ async function teach(server, system, id, values) {
   return fields.map((field) => field.label);
 }
 const loginOf = async (server, name) => (await server.system(name)).login;
+// O que a página de um site mostra, lido por ela mesma.
+const shows = (server, id) => async (code) => ok(await server.api('POST', `/api/openings/${id}/act`, { cmd: 'eval', args: { code } })).result.result;
+// Clica, como uma pessoa, em um campo ou botão da tela desenhada que lembra quem entrou. Os campos dela não têm nome: o
+// lugar de cada um vem do próprio site de mentira.
+async function press(server, view, id, name) {
+  const [x, y] = await shows(server, id)(`spot(${JSON.stringify(name)})`);
+  view.click(x, y);
+  await sleep(250);
+}
+const DRAWN = '[...document.querySelectorAll("flt-semantics input")].map((el) => el.value)';
 const { user: USER, password: PASSWORD } = ACCOUNT;
 function jpegSize(buffer) {
   for (let i = 2; i < buffer.length - 9; ) {
@@ -1659,6 +1672,155 @@ test('a site painted as one picture: the login is recognised and repeated, and n
         ok(await server.web('POST', `/api/systems/${system.id}/login`, { values: { f1: USER, f2: PASSWORD } }));
       }
     }
+    assert.ok(!server.logs().includes('Sénha 1'));
+  } finally {
+    view.close();
+    await server.stop();
+  }
+});
+
+test('a site that remembers the user and the password is entered by its own button, pressed once per fall', async () => {
+  const server = await boot();
+  const view = await watch(server);
+  const sent = { site: 'desenho', user: USER, password: PASSWORD };
+  try {
+    // O jeito antigo e o novo do mesmo programa.
+    for (const [name, query] of [['Ponto lembrado', ''], ['Ponto lembrado novo', '?novo']]) {
+      sites.reset();
+      sites.account.kept = { user: USER, password: PASSWORD, unit: 'Matriz' };
+      const system = await server.add({ name, url: sites.url('/desenho/' + query) });
+      const id = (await open(server, system)).id;
+      await ready(server, id);
+      const shown = shows(server, id);
+      // O usuário e a senha que o site lembra só existem na imagem: nenhum campo da página os tem.
+      assert.deepEqual(await shown(DRAWN), ['', '', '']);
+      await press(server, view, id, 'Entrar');
+      await until(() => shown('screen === INSIDE'), 10000, 'the page after the login');
+      assert.equal((await post(server, id, 'signed-in')).note.code, 'asked_again');
+      assert.equal((await post(server, id, 'confirm', { inside: false, always: true })).learned, true);
+      // O que se aprendeu foi o clique. Não há campo para preencher, e aceitar é guardar sem valor nenhum.
+      const { login } = ok(await server.web('GET', `/api/systems/${system.id}/login`));
+      assert.deepEqual([login.click, login.fields, login.saved], [true, [], false]);
+      ok(await server.web('POST', `/api/systems/${system.id}/login`, { values: {} }));
+      assert.deepEqual(await loginOf(server, name), { can: true, why: null, click: true, saved: true, paused: null });
+      await close(server, id);
+      sites.reports.length = 0;
+
+      // Para uma pessoa e para uma IA, a One Door aperta o botão, e o site recebe o que ele mesmo lembrava.
+      const person = await ready(server, (await open(server, system)).id);
+      assert.deepEqual([person.signin, person.verdict, person.note && [person.note.code, person.note.detail]], ['entered', 'inside', ['signed_alone', 'click']]);
+      await close(server, person.id);
+      const ai = await operate(server, system);
+      const there = await ai.ready();
+      assert.deepEqual([there.signin, there.verdict, sites.reports], ['entered', 'inside', [sent, sent]]);
+      await ai.close();
+
+      // O site deixou de aceitar a senha que lembra. O botão é apertado uma vez, e a One Door para de entrar sozinha.
+      sites.account.password = 'outra';
+      sites.reports.length = 0;
+      const refused = await ready(server, (await open(server, system)).id);
+      assert.deepEqual([refused.signin, refused.verdict, sites.reports.length], ['refused', 'outside', 1]);
+      await close(server, refused.id);
+      assert.deepEqual(await loginOf(server, name), { can: true, why: null, click: true, saved: true, paused: 'refused' });
+      const waiting = await ready(server, (await open(server, system)).id);
+      assert.deepEqual([waiting.signin, waiting.verdict, sites.reports.length], ['paused', 'outside', 1]);
+      await close(server, waiting.id);
+    }
+    assert.ok(!server.logs().includes('Sénha 1'));
+  } finally {
+    view.close();
+    await server.stop();
+  }
+});
+
+test('saved steps that no longer fit the screen of a site give way to what somebody does to get in', async () => {
+  const server = await boot();
+  let view = await watch(server);
+  const name = 'Ponto antigo';
+  const sent = { site: 'desenho', user: USER, password: PASSWORD };
+  const inside = (id) => until(() => shows(server, id)('screen === INSIDE'), 10000, 'the page after the login');
+  try {
+    sites.reset();
+    sites.account.kept = { user: USER, password: PASSWORD, unit: 'Matriz' };
+    const system = await server.add({ name, url: sites.url('/desenho/') });
+    // A primeira entrada, que mostra à One Door a tela de fora e a de dentro deste site.
+    let id = (await open(server, system)).id;
+    await ready(server, id);
+    await press(server, view, id, 'Entrar');
+    await inside(id);
+    assert.equal((await post(server, id, 'signed-in')).note.code, 'asked_again');
+    await post(server, id, 'confirm', { inside: false, always: true });
+    await close(server, id);
+    view.close();
+
+    // O que uma versão antiga guardou deste site, quando só enxergava um campo por vez: o usuário e a senha "no primeiro
+    // campo". Na tela que hoje se vê, com todos os campos, a senha cairia no campo do usuário.
+    const origin = new URL(system.url).origin;
+    const blind = [
+      { do: 'fill', origin, el: { tag: 'input', auto: 'off', place: 0 }, key: 'f1' },
+      { do: 'fill', origin, secret: true, el: { tag: 'input', type: 'password', auto: 'off', masked: true, place: 0 }, key: 'f2' },
+      { do: 'enter', last: true },
+    ];
+    await server.halt();
+    const store = openStore(path.join(server.data, 'onedoor.db'));
+    const logins = createLogins({ store, secrets: createSecrets(path.join(server.data, 'key')) });
+    await logins.learn(system.id, { steps: blind });
+    await logins.save(system.id, { f1: USER, f2: PASSWORD });
+    store.close();
+    await server.restart();
+    view = await watch(server);
+    sites.reports.length = 0;
+
+    // A senha guardada não serve para esta tela: ela não entra em campo nenhum, e o site não recebe nada.
+    const stopped = await ready(server, (await open(server, system)).id);
+    id = stopped.id;
+    assert.deepEqual([stopped.signin, stopped.verdict, stopped.note.code, sites.reports.length], ['changed', 'outside', 'login_lost', 0]);
+    assert.deepEqual(await shows(server, id)(DRAWN), [USER, '', '']);
+    // A pessoa só clica em Entrar, porque o site lembra o resto. O "Já entrei" troca os passos que falharam por esse clique.
+    await press(server, view, id, 'Entrar');
+    await inside(id);
+    const taught = await post(server, id, 'signed-in');
+    assert.deepEqual([taught.verdict, taught.note.code, taught.learned], ['inside', 'learned_alone', false]);
+    assert.deepEqual(await loginOf(server, name), { can: true, why: null, click: true, saved: true, paused: null });
+    await close(server, id);
+
+    // Dali em diante ela entra sozinha, para uma pessoa e para uma IA.
+    sites.reports.length = 0;
+    const person = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([person.signin, person.verdict], ['entered', 'inside']);
+    await close(server, person.id);
+    const ai = await operate(server, system);
+    const there = await ai.ready();
+    assert.deepEqual([there.signin, there.verdict, sites.reports], ['entered', 'inside', [sent, sent]]);
+    await ai.close();
+
+    // O site esqueceu tudo, como depois de uma limpeza do navegador. O botão sozinho não entra mais, e o que a pessoa digitar
+    // vira os passos novos, que esperam o usuário e a senha dela.
+    sites.reset();
+    sites.account.kept = {};
+    const fell = await ready(server, (await open(server, system)).id);
+    id = fell.id;
+    assert.deepEqual([fell.signin, fell.verdict, sites.reports], ['refused', 'outside', [{ site: 'desenho', user: '', password: '' }]]);
+    for (const [field, text] of [['Usuário', USER], ['Senha', PASSWORD]]) {
+      await press(server, view, id, field);
+      await until(() => shows(server, id)(`listening === '${field}'`), 10000, 'the site to listen to the field');
+      view.type(text);
+      await until(() => shows(server, id)(`heard('${field}') === ${JSON.stringify(text)}`), 10000, 'the whole text in the site');
+    }
+    await press(server, view, id, 'Entrar');
+    await inside(id);
+    const typed = await post(server, id, 'signed-in');
+    assert.deepEqual([typed.verdict, typed.learned], ['inside', true]);
+    const { login } = ok(await server.web('GET', `/api/systems/${system.id}/login`));
+    assert.deepEqual([login.click, login.saved, login.fields.map((field) => [field.label, field.secret])], [undefined, false, [['Usuário', false], ['Senha', true]]]);
+    ok(await server.web('POST', `/api/systems/${system.id}/login`, { values: { f1: USER, f2: PASSWORD } }));
+    await close(server, id);
+
+    // Campos sem nome nenhum: o usuário e a senha entram pelo lugar de cada um na tela.
+    sites.reports.length = 0;
+    const again = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([again.signin, again.verdict, sites.reports], ['entered', 'inside', [sent]]);
+    await close(server, again.id);
     assert.ok(!server.logs().includes('Sénha 1'));
   } finally {
     view.close();

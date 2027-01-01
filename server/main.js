@@ -145,7 +145,7 @@ const ACT = {
 const clients = new Set();
 
 function publicSystem(s) {
-  const { can, why, saved, paused } = logins.view(s.id);
+  const { can, why, click, saved, paused } = logins.view(s.id);
   return {
     id: s.id,
     name: s.name,
@@ -156,7 +156,7 @@ function publicSystem(s) {
     asks: s.asks,
     openedAt: s.openedAt,
     notes: s.notes,
-    login: { can, why, saved, paused },
+    login: { can, why, ...(click ? { click } : {}), saved, paused },
   };
 }
 
