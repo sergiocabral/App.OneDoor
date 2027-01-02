@@ -467,8 +467,9 @@ const within = (promise, ms, fallback = null) => Promise.race([promise.catch(() 
 
 // host: o que o processo da abertura empresta. pages(), clear() (responde os avisos do site que só têm o OK e diz
 // se não sobrou nenhum), write(aba, texto), release() (solta as teclas presas), home() (volta ao endereço do sistema),
-// settle({ max }), steady() (a tela depois que os pedidos do site acabam), capture(), sent() (quantos pedidos o site já fez)
-// e busy() (se ainda espera resposta de algum que muda a tela).
+// settle({ max }), steady() (a tela depois que os pedidos do site acabam), capture(), sent() (quantos pedidos o site já fez),
+// busy() (se ainda espera resposta de algum que muda a tela) e asked(desde) (os endereços de página que o site pediu ou
+// mostrou desde aquele instante).
 function createSignin(host) {
   let events = [];
   let turn = null; // tentativa em andamento
@@ -606,9 +607,12 @@ function createSignin(host) {
     return !!secret;
   }
 
-  // Que tela veio depois da senha, para o log: sem nada do site, só se o endereço é o mesmo e que campos ela tem.
-  const sight = (shot, screens, late) => ({
+  // Que tela veio depois da senha, para o log: sem nada do site, só se o endereço é o mesmo, se o uso já o tinha pedido, se ela
+  // se parece com uma de login e que campos tem.
+  const sight = (shot, screens, late, asked, like) => ({
     same: screens.some((old) => old.where === shot.where),
+    asked,
+    like,
     fields: shot.features.filter((feature) => feature.startsWith('field:')).length,
     hides: !!shot.password,
     busy: host.busy(),
@@ -616,7 +620,8 @@ function createSignin(host) {
   });
 
   // Espera o site responder. Entrou quando a tela é a de dentro. Foi recusada quando ele continua pedindo a mesma senha.
-  async function outcome(mine, judge, secret, screens, sent) {
+  // "back" são os endereços para onde o site pode voltar e as telas de login guardadas, e explica-se mais abaixo.
+  async function outcome(mine, judge, secret, screens, sent, back) {
     const until = Date.now() + ANSWER;
     let last = '';
     let calm = 0;
@@ -640,16 +645,29 @@ function createSignin(host) {
       calm = now === last && !host.busy() ? calm + 1 : 0;
       last = now;
       if (calm < (asks ? 8 : 12) && !late) continue;
-      if (!asks || host.busy()) return { result: 'unsure', shot, after: sight(shot, screens, late) };
+      if (!asks || host.busy()) {
+        // Quem perde o login no meio do uso costuma ser levado de volta à página que tinha pedido, e ela pode não se parecer
+        // com nenhuma tela de dentro guardada, ou ter um campo que esconde o texto. Vale como entrada quando a senha foi
+        // apresentada, o site respondeu e parou em um endereço que o uso tinha pedido de dentro, e essa tela não é uma de
+        // login: não está no endereço de nenhuma, não tem o campo da senha e não traz dentro dela o que uma tem.
+        const asked = back.wanted.has(shot.where.toLowerCase());
+        const login = [...back.outside, ...screens].some((old) => old.where === shot.where || session.within(old, shot) >= 0.4);
+        const still = calm >= 12 && !host.busy();
+        if (asked && !login && !asks && still && secret && mine.typed && host.sent() > sent) return { result: 'entered', shot, back: true };
+        return { result: 'unsure', shot, after: sight(shot, screens, late, asked, login) };
+      }
       // Se o site não fez nenhum pedido, a senha não chegou a ser enviada: o botão de entrar é outro.
       return { result: host.sent() > sent ? 'refused' : 'changed', shot };
     }
   }
 
-  async function attempt(mine, { steps, values, outside = [], inside = [], home }) {
+  async function attempt(mine, { steps, values, outside = [], inside = [], home, asked }) {
     const fills = steps.filter((step) => step.do === 'fill');
     const secret = fills.findLast((step) => step.secret);
     const judge = (shot) => session.judge(shot, outside, inside).verdict;
+    // Para onde o site pode voltar depois de entrar: o endereço em que a abertura estava dentro e os que o uso pediu desde
+    // então. A lista fecha agora, antes de a senha ser apresentada: o que o site pedir depois dela não prova nada.
+    const wanted = new Set(asked ? [asked.where, ...host.asked(asked.since)].filter(Boolean).map((where) => where.toLowerCase()) : []);
     if (!(await host.clear())) return { result: 'unsure' };
     // Quem pediu a tentativa no meio do uso pode estar em outra página do site.
     if (home && !(await find(mine, steps[0], 1500)) && !(fills.length && (await find(mine, fills[0])))) {
@@ -691,12 +709,13 @@ function createSignin(host) {
       const found = await find(mine, step, step.reveal ? 5000 : 1500);
       if (found) await press(found, step);
     }
-    return outcome(mine, judge, secret, screens, sent);
+    return outcome(mine, judge, secret, screens, sent, { wanted, outside });
   }
 
   // Uma tentativa. Devolve o resultado (entered, refused, changed ou unsure), a tela em que parou e se a senha chegou a
   // ser apresentada ao site ("typed"): digitada aqui, ou enviada por ele mesmo no clique de uma receita que só tem o clique.
-  // Em dúvida, "after" descreve a tela que veio depois. Nenhum texto do Playwright sai daqui: ele repete o que foi digitado.
+  // Em dúvida, "after" descreve a tela que veio depois. "back" diz que a entrada foi reconhecida pela volta a uma página que
+  // o uso tinha pedido. Nenhum texto do Playwright sai daqui: ele repete o que foi digitado.
   async function enter(args) {
     if (turn) throw refuse('not_ready');
     const mine = { stopped: false, typed: false };

@@ -81,23 +81,32 @@ Entre os cliques que servem, vale o último. O teclado desenhado pelo site conti
 
 ## A tentativa (`enter`)
 
-1. Responde os avisos do site que só têm **OK**. Com uma pergunta aberta, para em `unsure`.
-2. Com `home`, volta ao endereço do cadastro se a tela de login não estiver à vista.
-3. Espera os pedidos de rede do site terminarem (`steady`). Há sites que mostram a tela de login por alguns segundos enquanto retomam a sessão. Se ela voltar, termina em `entered`, sem digitar nada.
-4. Procura cada campo pela descrição (`FINDER`), em quadros do mesmo endereço em que ele foi gravado, e escreve tecla por tecla. Em uma [tela desenhada](./drawn.md), espera antes o site passar a ouvir o campo.
-5. Aperta o botão de entrar. Se ele não responde ao mouse, usa o Enter no campo da senha.
-6. Espera a resposta e diz como terminou.
+1. Anota para onde o site pode voltar depois de entrar: o endereço em que a abertura estava dentro e os endereços de página que o uso pediu desde então (`asked`, que vem da [fila](./queue.md)). A lista fecha aqui, antes de a senha ser apresentada.
+2. Responde os avisos do site que só têm **OK**. Com uma pergunta aberta, para em `unsure`.
+3. Com `home`, volta ao endereço do cadastro se a tela de login não estiver à vista.
+4. Espera os pedidos de rede do site terminarem (`steady`). Há sites que mostram a tela de login por alguns segundos enquanto retomam a sessão. Se ela voltar, termina em `entered`, sem digitar nada.
+5. Procura cada campo pela descrição (`FINDER`), em quadros do mesmo endereço em que ele foi gravado, e escreve tecla por tecla. Em uma [tela desenhada](./drawn.md), espera antes o site passar a ouvir o campo.
+6. Aperta o botão de entrar. Se ele não responde ao mouse, usa o Enter no campo da senha.
+7. Espera a resposta e diz como terminou.
 
-Com passos que só têm o clique, os itens 4 e 5 viram um só: a tela de login é a daquele momento, e o botão é apertado. Se ele não é encontrado ou não responde ao mouse, a tentativa termina em `changed`, sem nada apresentado.
+Com passos que só têm o clique, os itens 5 e 6 viram um só: a tela de login é a daquele momento, e o botão é apertado. Se ele não é encontrado ou não responde ao mouse, a tentativa termina em `changed`, sem nada apresentado.
 
 | Resultado | Quando |
 | --- | --- |
-| `entered` | A tela é a de dentro |
+| `entered` | A tela é a de dentro. Ou o site voltou para uma página que o uso tinha pedido, como descrito abaixo |
 | `refused` | O site recebeu a senha e continua pedindo a mesma senha, na mesma tela |
 | `changed` | Um campo não foi encontrado, ou o site não fez nenhum pedido depois do envio: a tela de entrada é outra |
 | `unsure` | A tela que veio não é nenhuma das conhecidas, o site fez uma pergunta ou o prazo acabou |
 
-`typed` diz se a senha chegou a ser apresentada ao site: digitada aqui, ou enviada por ele mesmo no clique de uma receita que só tem o clique. Em `unsure`, `after` descreve a tela que veio depois, sem nada do site: se o endereço é o mesmo de uma tela de login da tentativa (`same`), quantos tipos de campo ela tem (`fields`), se algum esconde o texto (`hides`), se o site ainda esperava resposta (`busy`) e se o prazo acabou (`late`). É o que vai para o log. Prazos: 15 s para um campo aparecer, 30 s pela resposta e 120 s para tudo.
+`typed` diz se a senha chegou a ser apresentada ao site: digitada aqui, ou enviada por ele mesmo no clique de uma receita que só tem o clique. Em `unsure`, `after` descreve a tela que veio depois, sem nada do site: se o endereço é o mesmo de uma tela de login da tentativa (`same`), se o uso já tinha pedido esse endereço (`asked`), se ela se parece com uma tela de login (`like`), quantos tipos de campo ela tem (`fields`), se algum esconde o texto (`hides`), se o site ainda esperava resposta (`busy`) e se o prazo acabou (`late`). É o que vai para o log. Prazos: 15 s para um campo aparecer, 30 s pela resposta e 120 s para tudo.
+
+**A volta à página pedida.** Quem perde o login no meio do uso costuma ser levado de volta à página que tinha pedido. Ela pode não se parecer com nenhuma tela de dentro guardada, ou ter um campo de senha, como o que alguns sites põem em uma lista só para o navegador não oferecer a senha guardada. Pela tela, a resposta seria `unsure`. A tentativa responde `entered`, com `back`, quando tudo isto vale:
+
+- a senha foi digitada aqui e o site fez algum pedido depois do envio;
+- a tela parou, sem pedido em andamento, em um endereço anotado no item 1. A comparação ignora maiúsculas;
+- ela não é uma tela de login: não está no endereço de nenhuma conhecida, não tem o campo da senha que foi preenchido e não traz 40% ou mais dos rótulos de uma.
+
+As telas de login conhecidas são as guardadas do sistema e as que a tentativa atravessou. Um endereço que só apareceu depois da senha não conta: é o próprio site que o pede, e ele não prova nada. A regra não vale para passos que só têm o clique, nem em uma abertura que não chegou a estar dentro.
 
 ## Regras que não são óbvias
 
@@ -115,6 +124,7 @@ Com passos que só têm o clique, os itens 4 e 5 viram um só: a tela de login �
 ## Limites conhecidos
 
 - Passos depois da senha não são repetidos.
+- Um site que, depois da senha, volta para a página pedida e ali mesmo pede um código, sem mudar de endereço, é dado como `entered`. Quem está usando vê o pedido na tela.
 - QR, código por e-mail e teclado desenhado não têm o que guardar.
 - O clique de quem foi mais rápido que a primeira leitura da tela só é aprendido quando o sistema já tem a tela de login guardada. Na primeira entrada de um sistema novo, vale esperar o aviso da página antes de clicar.
 - Quem corrige um campo e entra pelo botão, em um site que lembra o resto, não ensina nada: do que foi digitado nada fica. A fila avisa a pessoa (`not_learned`).

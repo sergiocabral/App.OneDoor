@@ -73,6 +73,7 @@ const signin = createSignin({
   capture: () => capture(),
   sent: () => wire.count,
   busy: () => wire.busy(),
+  asked: (since) => [...wire.asked].filter(([, at]) => at >= since).map(([where]) => where),
 });
 // O que o Chromium mostraria em janelas dele, que a tela compartilhada não alcança.
 const native = createNative({
@@ -275,6 +276,8 @@ function adopt(page) {
   });
   page.on('crash', () => emit('note', { code: 'page_crashed' }));
   page.on('framenavigated', (frame) => {
+    // Um site de uma página só troca de endereço sem pedir página nenhuma.
+    wire.went(frame.url());
     if (frame !== page.mainFrame()) return;
     operator.navigated(page);
     // Quem cuida da abertura confere se a página nova ainda é a de dentro.
@@ -610,11 +613,22 @@ const wire = {
   open: new Map(),
   count: 0,
   last: 0,
+  asked: new Map(), // cada endereço de página que o site pediu ou mostrou, em qualquer quadro, e quando foi a última vez
   begin(request) {
     if (!['document', 'script', 'xhr', 'fetch'].includes(request.resourceType())) return;
     wire.count++;
     wire.last = Date.now();
     wire.open.set(request, { since: Date.now(), heavy: request.method() !== 'GET' || request.isNavigationRequest() });
+    if (request.isNavigationRequest()) wire.went(request.url());
+  },
+  // Só o endereço, sem a parte que muda a cada visita, e nunca o que veio na página. Fica na memória deste processo: quem
+  // entra sozinha no meio do uso precisa saber para onde o site pode voltar.
+  went(address) {
+    const where = /^https?:/i.test(address) ? session.place(address).toLowerCase() : '';
+    if (!where) return;
+    wire.asked.delete(where);
+    wire.asked.set(where, Date.now());
+    if (wire.asked.size > 300) wire.asked.delete(wire.asked.keys().next().value);
   },
   end(request) {
     if (wire.open.delete(request)) wire.last = Date.now();
@@ -685,6 +699,9 @@ async function capture() {
 }
 
 async function picture(page) {
+  // A hora da leitura é a do começo dela, antes de o endereço ser lido: se o site troca de endereço enquanto ela anda, a troca
+  // fica depois desta leitura, e não antes.
+  const at = Date.now();
   const raw = { url: page.url(), title: await page.title().catch(() => ''), password: false, items: [] };
   for (const frame of page.frames().slice(0, 12)) {
     const part = await frame.evaluate(session.collect).catch(() => null);
@@ -692,7 +709,7 @@ async function picture(page) {
     raw.password = raw.password || part.password;
     raw.items.push(...part.items);
   }
-  return { ...session.shape(raw), failed };
+  return { ...session.shape(raw), at, failed };
 }
 
 async function stop() {

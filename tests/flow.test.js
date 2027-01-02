@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const os = require('node:os');
+const { DatabaseSync } = require('node:sqlite');
 const { startServer, startMail, until, sleep } = require('./helpers');
 const { startProxy } = require('./sites');
 
@@ -1453,7 +1454,7 @@ test('a code after the saved password is typed by a person, and the password sta
   }
 });
 
-test('a doubt about the saved password ends by itself only when the system opens signed in and nobody typed a password', async () => {
+test('a doubt about the saved password ends by itself only after the system opened signed in, was used and stayed in', async () => {
   const server = await boot();
   const view = server.viewer();
   try {
@@ -1461,6 +1462,7 @@ test('a doubt about the saved password ends by itself only when the system opens
     view.watch();
     const system = await server.add({ name: 'Escola', url: 'https://keeps.test/' });
     const paused = async () => (await server.system('Escola')).login.paused;
+    const act = async (id, cmd, args = {}) => ok(await server.api('POST', `/api/openings/${id}/act`, { cmd, args })).result;
     await teach(server, system, view, 'codigo');
 
     // A senha foi digitada e o site mostrou uma tela desconhecida. A One Door para de entrar sozinha, e o log diz que tipo de
@@ -1470,14 +1472,50 @@ test('a doubt about the saved password ends by itself only when the system opens
     assert.match(server.logs(), /saved login of Escola: unsure \(then came another address, 1 kind\(s\) of field, none that hides the text\)/);
     await leave(server, doubt.id);
 
-    // Na abertura seguinte o sistema já está dentro, e ninguém digitou senha desde então: o site tinha aceitado.
+    // Na abertura seguinte o sistema já está dentro. Isso ainda não prova nada: há sites que mostram a tela de dentro com a
+    // sessão vencida e só pedem o login no primeiro clique. Fechada sem uso, a dúvida fica como estava.
     site(server, system, { inside: true });
-    const proof = await ready(server, (await open(server, system)).id);
-    assert.deepEqual([proof.verdict, proof.signin, await paused()], ['inside', null, null]);
-    assert.match(server.logs(), /saved login of Escola: the system opened signed in, so the site had taken it/);
+    const idle = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([idle.verdict, idle.signin, await paused()], ['inside', null, 'unsure']);
     // A tela que esta abertura encontrou não é a de login: para dizer onde um clique foi dado, só vale a guardada do sistema.
     assert.deepEqual(server.fake().findLast((e) => 'recorded' in e), { recorded: [5] });
-    await leave(server, proof.id);
+    await leave(server, idle.id);
+    assert.equal(await paused(), 'unsure');
+
+    // Usada por uma IA, com o login caindo no meio: a senha em dúvida não é apresentada de novo, e a dúvida continua.
+    const fallen = (await aiOpen(server, system)).id;
+    await settled(server, fallen);
+    await act(fallen, 'click', { ref: 'e3' });
+    const sent = attempts(server).length;
+    view.type('fall');
+    await server.opening((o) => o && o.verdict === 'outside', 5000, 'the fall');
+    await sleep(500);
+    assert.deepEqual([(await seen(server, fallen)).signin, attempts(server).length, await paused()], ['paused', sent, 'unsure']);
+    await leave(server, fallen);
+    assert.equal(await paused(), 'unsure');
+
+    // Usada e fechada ainda dentro, sem ninguém ter digitado senha: o site tinha aceitado, e a entrada sozinha volta.
+    site(server, system, { inside: true });
+    const proof = (await aiOpen(server, system)).id;
+    await settled(server, proof);
+    await act(proof, 'click', { ref: 'e3' });
+    assert.equal(await paused(), 'unsure');
+    await leave(server, proof);
+    assert.equal(await paused(), null);
+    assert.match(server.logs(), /saved login of Escola: the system opened signed in, was used and stayed in, so the site had taken it/);
+
+    // Vale também o uso de uma pessoa pela tela.
+    forgotten(server, system);
+    const second = await ready(server, (await open(server, system)).id);
+    assert.deepEqual([second.signin, await paused()], ['unsure', 'unsure']);
+    await leave(server, second.id);
+    site(server, system, { inside: true });
+    const person = await ready(server, (await open(server, system)).id);
+    view.type('relatorio');
+    await until(() => server.fake().some((e) => e.input && e.input.text === 'relatorio'), 5000, 'the person using the system');
+    assert.equal(await paused(), 'unsure');
+    await leave(server, person.id);
+    assert.equal(await paused(), null);
 
     // Outra dúvida, e desta vez alguém digita uma senha pela tela. Já não dá para saber qual das duas o site aceitou: abrir
     // dentro não prova mais nada, e a senha guardada espera uma pessoa.
@@ -1549,9 +1587,25 @@ test('a saved login that no longer fits the screen gives way to what somebody di
     await leave(server, alone.id);
     forgotten(server, system);
     const ai = await settled(server, (await aiOpen(server, system)).id);
-    assert.deepEqual([ai.verdict, ai.signin, ai.mail, mail.messages.length], ['inside', 'entered', null, 0]);
+    assert.deepEqual([ai.verdict, ai.signin, ai.click, ai.mail, mail.messages.length], ['inside', 'entered', true, null, 0]);
     ok(await server.api('POST', `/api/openings/${ai.id}/close`, {}));
     await closed(server);
+    // Quem abre pelo comando fica sabendo que a entrada foi o clique: nenhum usuário nem senha saiu da One Door.
+    forgotten(server, system);
+    const pressed = JSON.parse((await server.command(['open', String(system.id)])).out);
+    assert.deepEqual([pressed.verdict, pressed.signin, pressed.click, mail.messages.length], ['inside', 'entered', true, 0]);
+    assert.match(pressed.hint, /^Signed in by the sign-in button of the site, which remembers the user and the password\. /);
+    ok(await server.api('POST', `/api/openings/${pressed.opening}/close`, {}));
+    await closed(server);
+    // Nem quando o clique deixa uma dúvida: o que ficou sem resposta foi o botão do site, e não uma senha digitada.
+    site(server, system, { inside: false, stuck: 'unsure' });
+    const vague = JSON.parse((await server.command(['open', String(system.id)])).out);
+    assert.deepEqual([vague.verdict, vague.signin, vague.click, (await login()).paused], ['unsure', 'unsure', true, 'unsure']);
+    assert.match(vague.hint, /^One Door pressed the sign-in button of the site and the screen that came next is unknown: it may be asking for something else\. /);
+    assert.doesNotMatch(vague.hint, /user and password were typed/);
+    ok(await server.api('POST', `/api/openings/${vague.opening}/close`, {}));
+    await closed(server);
+    ok(await server.web('POST', `/api/systems/${system.id}/login/resume`, {}));
 
     // O site esqueceu o usuário e a senha, e o botão dele não basta mais. É um clique por queda, como com a senha digitada:
     // a entrada para, e o aviso diz o que houve.
@@ -1603,6 +1657,14 @@ test('a saved login that no longer fits the screen gives way to what somebody di
     ok(await server.web('POST', `/api/openings/${id}/signin`, {}));
     const inside = await ready(server, id);
     assert.deepEqual([inside.signin, inside.verdict, inside.note.detail], ['entered', 'inside', 'click']);
+    await leave(server, id);
+    // O site recusa o clique. Quem abriu pelo comando lê que foi o botão do site que não entrou: nada foi digitado.
+    site(server, fresh, { inside: false, stuck: 'refused' });
+    const turned = await server.command(['open', String(fresh.id)]);
+    const denied = JSON.parse(turned.out);
+    assert.deepEqual([turned.code !== 0, denied.error, denied.signin, denied.click], [true, 'login_required', 'refused', true]);
+    assert.match(denied.hint, /^One Door pressed the sign-in button of the site, which remembers the user and the password, and the site did not let it in\. /);
+    assert.doesNotMatch(denied.hint, /saved user and password/);
   } finally {
     view.close();
     await server.stop();
@@ -1999,6 +2061,46 @@ test('a login that falls during the use: One Door signs in again for an AI and o
     view.close();
     await server.stop();
     await mail.close();
+  }
+});
+
+test('a sign-in in the middle of the use carries what the use had asked for, and the page the site goes back to stays inside', async () => {
+  const server = await boot();
+  const view = server.viewer();
+  try {
+    await view.ready();
+    view.watch();
+    const system = await server.add({ name: 'Escola', url: 'https://keeps.test/' });
+    await teach(server, system, view, 'volta');
+    const act = async (id, cmd, args = {}) => ok(await server.api('POST', `/api/openings/${id}/act`, { cmd, args })).result;
+    const last = () => server.fake().findLast((e) => e.signin);
+
+    // A abertura começa fora: não há página pedida de dentro, e a tentativa vai sem nenhuma.
+    const { id } = await aiOpen(server, system);
+    assert.equal((await settled(server, id)).verdict, 'inside');
+    assert.deepEqual(last(), { signin: { f1: 'ana', f2: 'volta' }, steps: 3, home: false });
+    // O login cai no meio do uso. A tentativa leva desde quando a abertura estava dentro, e em que endereço. O site volta para
+    // uma lista com campo de senha, que não se parece com as telas guardadas, e a fila a trata como a de dentro.
+    view.type('fall');
+    await until(async () => attempts(server).length === 2 && (await server.state()).opening.verdict === 'inside', 8000, 'the sign-in in the middle of the use');
+    assert.deepEqual(last(), { signin: { f1: 'ana', f2: 'volta' }, steps: 3, home: true, asked: [true, 'http://keeps.test/home'] });
+    const back = await act(id, 'read');
+    assert.deepEqual([back.happened, back.url], [[{ login: 'entered' }], 'http://keeps.test/lista']);
+    assert.match(server.logs(), /saved login of Escola: entered \(the site went back to a page the use had asked for\)/);
+    // Nem a conferência depois de um movimento nem a última olhada marcam o sistema como sem login.
+    await act(id, 'click', { ref: 'e3' });
+    await sleep(1500);
+    assert.deepEqual([(await seen(server, id)).verdict, (await server.system('Escola')).state, attempts(server).length], ['inside', 'connected', 2]);
+    await leave(server, id);
+    assert.deepEqual([(await server.system('Escola')).state, (await server.system('Escola')).login.paused], ['connected', null]);
+    // Nada dessa tela ficou guardado: ela só valeu naquela abertura.
+    const db = new DatabaseSync(path.join(server.data, 'onedoor.db'), { readOnly: true });
+    const kept = db.prepare('SELECT outside, inside FROM systems WHERE id = ?').get(system.id);
+    db.close();
+    assert.ok(!/lembrada|\/lista/.test(kept.outside + kept.inside), 'the screen the site went back to is not among the saved ones');
+  } finally {
+    view.close();
+    await server.stop();
   }
 });
 

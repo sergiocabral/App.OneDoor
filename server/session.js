@@ -112,6 +112,14 @@ function alike(a, b) {
   return both / (one.size + two.size - both);
 }
 
+// Quanto de uma tela está em outra: a parte dos rótulos da primeira que a segunda também tem. Serve para achar uma tela de
+// login dentro de uma página maior, em que "alike" daria pouco.
+function within(a, b) {
+  if (!a.features.length) return 0;
+  const other = new Set(b.features);
+  return a.features.filter((f) => other.has(f)).length / a.features.length;
+}
+
 // Pontos a favor de "fora" e de "dentro", comparando com um par de telas guardadas.
 function evidence(now, outside, inside) {
   const current = new Set(now.features);
@@ -170,4 +178,4 @@ function remember(list, shot, max = 3) {
   return [shot, ...kept].slice(0, max);
 }
 
-module.exports = { collect, shape, place, label, alike, judge, remember };
+module.exports = { collect, shape, place, label, alike, within, judge, remember };

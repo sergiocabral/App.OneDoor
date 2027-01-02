@@ -46,6 +46,7 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 | `downloads` | Os arquivos que o site baixou nesta abertura, até os 50 mais recentes: `{ id, name, state, size }` |
 | `asked` | O site pediu um arquivo e ainda espera |
 | `signin` | Como terminou a tentativa de entrar sozinha. `null` se não houve |
+| `click` | `true`, junto de `signin`, quando o que a One Door faz para entrar neste sistema é só clicar no botão do site. Sem isso, o campo não aparece |
 | `learned` | Alguém entrou nesta abertura, deu certo, e a One Door viu como: dá para guardar o usuário e a senha ou, em um site que já lembra deles, aceitar que ela entre pelo botão |
 | `mail` | O que houve com o aviso de login caído: `sent`, `already_sent`, `off`, `not_configured` ou `failed`. `null` se o login não caiu, ou se quem abriu foi uma pessoa |
 | `closesIn` | Segundos até fechar por falta de uso. Só aparece depois do aviso |
@@ -67,7 +68,7 @@ A fila mantém um sistema aberto por vez. Ela decide quem abre, quem espera, qua
 2. O processo da abertura é iniciado com o perfil do sistema. O banco registra o início.
 3. A fila pede `settle`: o processo espera a página parar de mudar e devolve a leitura da tela. Essa primeira leitura fica guardada em `before`.
 4. A leitura é comparada com as telas guardadas (`read`). Se o veredito é `unsure` e o sistema tem uma tela de login guardada, a tela é lida mais uma vez depois que o site termina os pedidos de rede (`steady`). Alguns sites mostram uma página de passagem quando percebem que a sessão acabou, e só depois a de login. A fila anota se a tela encontrada é a de login (`atLogin`): o veredito é `outside` ou, em um sistema que ainda não tem tela de login guardada, ninguém mexeu antes de a leitura terminar.
-5. Se a leitura já é a de dentro, a fila pergunta ao processo se alguém entrou enquanto o site carregava: esse login também vale para guardar a senha. Se ninguém mexeu, o sistema abriu já dentro, e uma senha guardada que tinha ficado em dúvida foi aceita pelo site: a pausa dela sai (`settled`, nos [logins](./logins.md)).
+5. Se a leitura já é a de dentro, a fila pergunta ao processo se alguém entrou enquanto o site carregava: esse login também vale para guardar a senha. Se ninguém mexeu, o sistema abriu já dentro, e a fila anota isso (`began`). Ainda não prova que o site aceitou uma senha guardada que tinha ficado em dúvida: a prova vem no fim da abertura, como está em **Fechar**.
 6. Se o veredito é `outside` e há um login guardado, a One Door entra (`enter`), como descrito em **Entrar sozinha**.
 7. Na abertura de uma IA, se o veredito continua `outside`, o destino é decidido antes de a IA receber a resposta, como descrito mais abaixo, em **Login caído encontrado por uma IA**. Até lá, o veredito sai como `null`. Assim ela não começa a usar uma tela que vai fechar.
 
@@ -145,6 +146,8 @@ A conferência termina quando a tela é a de dentro, 1,5 s ou mais depois da mud
 | IA | O sistema passa a `login`, e a One Door entra de novo com a senha guardada. São no máximo três entradas dessas a cada 10 minutos: um site que derruba o login sem parar não recebe a senha sem parar. Depois de entrar, a fila espera o site terminar os pedidos de rede (`steady`): ele costuma voltar para onde estava e só completa a página quando o servidor dele responde |
 | Pessoa | O sistema passa a `login`, com o aviso `login_lost`. Nada é digitado, porque a pessoa pode ter saído de propósito. A página oferece a senha guardada |
 
+**A volta à página pedida.** A cada leitura que dá a tela como de dentro, a fila anota a hora e o endereço. Com a tentativa vai esse par (`asked`): desde quando a abertura estava dentro, e onde. É com ele que o [processo](./signin.md) reconhece a entrada quando o site, depois da senha, volta para uma página que o uso tinha pedido, mesmo que ela tenha um campo de senha ou não se pareça com as telas guardadas. A fila fica com essa tela até o fim da abertura (`back`) e a trata como de dentro (`look`): nem a conferência depois de uma mudança de página, nem a última olhada marcam o sistema como sem login por causa dela. Nada dela vai para o banco. Uma abertura que não chegou a estar dentro não manda `asked`.
+
 Nenhum e-mail sai aqui. A IA fica sabendo pela resposta do comando, como está em **Agir e consultar**, e chama `down` se a tela continuar pedindo login.
 
 ## Login caído encontrado por uma IA
@@ -173,7 +176,7 @@ O que houve com o aviso fica em `mail`, na situação da abertura:
 
 Só `sent` fica registrado. Depois de `off`, `not_configured` ou `failed`, a próxima abertura de IA que encontrar o login caído tenta de novo, com as **Configurações** daquele momento.
 
-Uma abertura que já terminou ainda responde com `mail` e `signin` por algum tempo: a fila guarda o resultado das 50 últimas. É por aí que o [comando](../onedoor.md) conta à IA, junto com `login_required`, se o aviso saiu. O motivo de um `exit_down` vem do mesmo lugar.
+Uma abertura que já terminou ainda responde com `mail`, `signin` e `click` por algum tempo: a fila guarda o resultado das 50 últimas. É por aí que o [comando](../onedoor.md) conta à IA, junto com `login_required`, se o aviso saiu. O motivo de um `exit_down` vem do mesmo lugar.
 
 ## Já entrei (`signedIn`) e a resposta (`confirm`)
 
@@ -207,7 +210,7 @@ A página fecha com `ask`, que é perguntar antes. Se há um login pela metade (
 `finish` roda uma vez só por abertura:
 
 1. Estado `closing`.
-2. Última olhada, quando o sistema estava em `open` e o motivo é `closed`, `idle` ou `replaced`: a tela é lida e o estado do login é ajustado. Quem entrou e esqueceu do **Já entrei** não fica marcado como sem login.
+2. Última olhada, quando o sistema estava em `open` e o motivo é `closed`, `idle` ou `replaced`: a tela é lida e o estado do login é ajustado. Quem entrou e esqueceu do **Já entrei** não fica marcado como sem login. É também aqui que sai a dúvida sobre uma senha guardada (`settled`, nos [logins](./logins.md)): a abertura começou dentro sem ninguém ter mexido (`began`), alguém a usou, pela tela ou por um comando que age na página, o login não caiu e a tela do fim não é a de login.
 3. O processo para, guardando os cookies. O pico de memória volta com ele.
 4. O banco registra o fim. A pasta temporária da abertura (`open-<id>`) é apagada, e com ela os arquivos que o site baixou, os que foram enviados a ele e o cache do navegador. Do perfil sai o que o navegador anotou e o login não usa, com [leftovers.js](./leftovers.md).
 5. Sai o evento `ended`, com a quantidade de arquivos apagados, e o próximo da fila começa.
@@ -240,7 +243,7 @@ Quem está na fila precisa dar sinal: a página manda `seen` e a consulta com es
 | Item | Significado |
 | --- | --- |
 | `{ login: "entered" }` | O login caiu e a One Door entrou de novo. `url` e `title` da resposta são os de agora |
-| `{ login: "lost", signin }` | O login caiu e a tela continua a de login. `signin` diz como a senha guardada se saiu, se houve tentativa |
+| `{ login: "lost", signin, click }` | O login caiu e a tela continua a de login. `signin` diz como a senha guardada se saiu, se houve tentativa, e `click: true`, que a entrada ali é só o botão do site |
 | `{ refused, status }` | O site recusou um envio: o nome dele e, quando há, o código. Vem de [refused.js](./refused.md) |
 
 Cada item sai uma vez. Se a pessoa ou a IA entrar de novo antes disso, os de `login` são descartados. Um comando que chega pela página não os gasta.
@@ -277,7 +280,8 @@ A lista de downloads vem dos eventos `download` do processo, que traz o caminho 
 - **A saída é conferida a cada navegador ligado,** também no teste do **Já entrei**. Depois disso, se ela cair, as páginas do site param de carregar, e nenhuma vai por outro caminho.
 - **A tela é da tentativa enquanto ela dura.** Em `signing`, teclado, mouse e comandos são recusados. Um clique no meio mudaria o que está sendo digitado.
 - **Só um login ensina os passos** (`fresh`). Uma senha digitada em uma abertura que já começou dentro é outra coisa, como trocar a própria senha. O mesmo vale para um botão clicado lá dentro.
-- **Abrir já dentro só prova alguma coisa se ninguém mexeu.** A dúvida sobre a senha guardada sai quando a primeira leitura é a de dentro e ninguém tocou na tela antes dela. Quem entrou mais rápido que a leitura pode ter digitado outra senha, e esse caso não prova nada.
+- **Abrir já dentro não prova que a senha em dúvida foi aceita.** Há sites que mostram a tela de dentro com a sessão vencida e só pedem o login no primeiro clique. A dúvida sai no fim de uma abertura que começou dentro sem ninguém ter tocado na tela antes da primeira leitura, foi usada e terminou sem a tela de login. Quem entrou mais rápido que a leitura pode ter digitado outra senha, e esse caso não prova nada. Se o login cair nessa abertura, a senha em dúvida não é apresentada de novo.
+- **Usar é agir na página.** Contam o teclado e o mouse de uma pessoa e os comandos `click`, `fill`, `select`, `press`, `goto`, `upload` e a navegação. Ler a página não conta: um site pode mostrar a tela de dentro até o primeiro pedido.
 - **Quem clica antes da primeira leitura não ensina o clique em um sistema novo.** Sem tela de login guardada, a fila só aceita como tela de login a que encontrou sem ninguém mexer. Na abertura seguinte o clique vale, se a tela de login ficou guardada ou se a pessoa esperou a tela aparecer.
 - **Quem diz que o site pede login toda vez já pode guardar a senha.** O que se viu do login vale na hora, e ninguém precisa entrar à mão de novo.
 - **O que o navegador anterior mostrava é apagado antes de ligar o novo.** Um site pode abrir com um aviso enquanto o navegador ainda está subindo, e ele não pode se perder: sem ele, ninguém consegue responder, e a página fica parada.

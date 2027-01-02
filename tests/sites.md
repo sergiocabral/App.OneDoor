@@ -2,7 +2,7 @@
 
 `sites.js` sobe um servidor HTTP local com vários sites pequenos, cada um imitando um jeito de entrar ou um comportamento difícil. Os grupos `browser`, `journey` e `cage` abrem esses sites com o Chromium de verdade. Nenhum dado é real, e nada sai da máquina.
 
-`startSites()` escolhe uma porta livre em `127.0.0.1`. Um servidor só atende todos os sites, cada um em uma pasta do endereço.
+`startSites()` escolhe uma porta livre em `127.0.0.1`. Um servidor só atende todos os sites, cada um em uma pasta do endereço. Dois sites têm uma parte em outra porta, que é outro endereço do mesmo site: a recusa de `/recusa/` e as páginas antigas de `/casca/`.
 
 ## Os sites
 
@@ -25,6 +25,7 @@
 | `/recarrega/` | Uma página única que confere a senha e só lembra o login enquanto não é recarregada. Quem entra volta para onde estava, e ali parte da página espera 5 s por uma resposta. Tem um menu e uma página de trocar a senha | O login que cai no meio do uso, a primeira leitura depois de entrar de novo, e a página de dentro que não pode ser confundida com a de login |
 | `/carrega/` | Uma barra que anda por uns 6 s, com título e botão na tela. Só grava o login quando a barra termina. Com `?enfeite`, a barra fica parada e faz parte da página | Esperar o site carregar, sem esperar para sempre |
 | `/saida/` | Quando a sessão acaba, uma página de passagem por 5 s antes da tela de login | A segunda olhada na tela em dúvida |
+| `/casca/` | Um sistema de duas partes, descrito abaixo: uma casca, que sempre parece a de dentro, e as páginas antigas em outro endereço do mesmo site, dentro de um quadro | O login que o site pede no meio do uso e a volta à página que tinha sido pedida |
 | `/recusa/` | Botões que enviam pedidos recusados de vários jeitos, e outros que não são recusa | O aviso de que o site recusou um pedido |
 | `/icones/` | Links e botões com ícones feitos de letras de uma fonte própria | A leitura sem os ícones |
 | `/quem/` | Um site que pergunta ao navegador quem ele é: na página, em um programa de fundo (`Worker`), em um `service worker` e em cada pedido | A apresentação do navegador, que precisa ser a mesma em todos |
@@ -33,7 +34,7 @@
 | `/pesada/?mb=N` | Reserva 64 MB a cada 30 ms, até N (padrão 3.000) | O teto de memória |
 | `/grande/` | Uma tabela de 4.000 linhas com link, botão e campo em cada uma | A leitura da tela não pode travar em uma página grande |
 
-Os sites com senha aceitam qualquer usuário e senha, menos `/recarrega/`, `/desenho/` e os quatro que conferem. Por dentro, `/senha/` e `/sessao/` têm um menu com **Alunos**, **Financeiro**, **Relatórios** e **Sair**, para o teste navegar entre páginas.
+Os sites com senha aceitam qualquer usuário e senha, menos `/recarrega/`, `/desenho/`, `/casca/` e os quatro que conferem. Por dentro, `/senha/` e `/sessao/` têm um menu com **Alunos**, **Financeiro**, **Relatórios** e **Sair**, para o teste navegar entre páginas.
 
 ## O site para operar
 
@@ -87,6 +88,14 @@ O usuário e a senha certos estão em `ACCOUNT`, exportado pelo arquivo. A senha
 | `/passos/` | O usuário em uma tela e a senha em outra. O site lembra o usuário e, da segunda vez, só pede a senha. A sessão vale só enquanto o navegador está aberto |
 | `/duplo/` | Usuário e senha e, em seguida, um código em um campo que esconde o texto. O certo é `123456` |
 
+## O sistema de duas partes
+
+`/casca/` imita um sistema que foi refeito por cima do antigo. A casca tem um menu com **Início**, **Alunos** e **Turmas**, o botão **Novo cadastro** e o campo **Pesquisar**. O menu troca o endereço sem carregar a página. Em **Alunos** e **Turmas**, a casca mostra a lista em um quadro, e a lista fica em outro endereço do mesmo site, na porta que `annex()` informa.
+
+A lista tem o campo **Nome ou matrícula**, a lista **Situação**, o botão **Filtrar** e um campo que esconde o texto, de 8 por 6 pixels. Sites de verdade põem um campo assim só para o navegador não oferecer a senha guardada. É ele que faz a página de dentro parecer tela de login.
+
+Cada parte tem a sua sessão. `forget('antigo')` vence só a da parte antiga: a casca continua igual e, quando o quadro carrega, ele avisa a casca, que leva a página inteira à tela de login, no endereço antigo. O login confere o usuário e a senha de `account`, relata o que recebeu como `casca` e devolve a página que tinha sido pedida. Com `account.astray`, ele devolve a lista de turmas, que ninguém pediu.
+
 ## O que o teste controla e confere
 
 | Função | Uso |
@@ -99,9 +108,10 @@ O usuário e a senha certos estão em `ACCOUNT`, exportado pelo arquivo. A senha
 | `hits` | Todos os pedidos recebidos, como `GET /senha/login` |
 | `scan()` | O "celular" leu o QR |
 | `heal()` | O site instável volta a responder |
+| `annex()` | A porta do endereço em que ficam as páginas antigas de `/casca/` e a tela de login dele |
 | `gate()` | A porta de um segundo endereço do mesmo site, que recusa tudo, até a pergunta que o navegador faz antes de enviar |
-| `account` | O usuário e a senha que os sites aceitam agora (`user`, `password`), `busy`, `bare`, com que o campo da senha de `/desenho/` mostra o que se digita, e `kept`, com o que `/desenho/` lembra de quem entrou (`user`, `password`, `unit`), ou `null`. Mudar a senha aqui é como a pessoa trocar a senha no site |
-| `forget(name)` | O site esquece quem estava dentro, como quando a sessão vence. Vale para `senha`, `sessao`, `qr`, `codigo`, `lento`, `porta`, `clinica`, `carrega` e `saida` |
+| `account` | O usuário e a senha que os sites aceitam agora (`user`, `password`), `busy`, `bare`, com que o campo da senha de `/desenho/` mostra o que se digita, `kept`, com o que `/desenho/` lembra de quem entrou (`user`, `password`, `unit`), ou `null`, e `astray`, com que `/casca/` devolve quem entrou a uma página que ninguém pediu. Mudar a senha aqui é como a pessoa trocar a senha no site |
+| `forget(name)` | O site esquece quem estava dentro, como quando a sessão vence. Vale para `senha`, `sessao`, `qr`, `codigo`, `lento`, `porta`, `clinica`, `carrega`, `saida`, `casca` e `antigo`, que é a parte antiga de `/casca/` |
 | `reset()` | Limpa `reports` e `hits`, volta `account` ao começo e deixa o site instável quebrado de novo |
 | `close()` | Encerra o servidor |
 

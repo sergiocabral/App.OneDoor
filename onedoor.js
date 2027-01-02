@@ -169,6 +169,13 @@ const SIGNIN = {
   paused: 'One Door does not sign in by itself on this system since the last time it failed. See: onedoor login SYSTEM',
   secret: 'The saved password cannot be opened on this machine any more and has to be saved again.',
 };
+// E quando o que a One Door faz para entrar é só clicar no botão do site, que lembra o usuário e a senha: ela não guarda nem
+// digita nenhum dos dois.
+const SIGNIN_CLICK = {
+  refused: 'One Door pressed the sign-in button of the site, which remembers the user and the password, and the site did not let it in. It will not press it again until somebody signs in.',
+  unsure: 'One Door pressed the sign-in button of the site and the screen that came next is unknown: it may be asking for something else.',
+};
+const signinHint = ({ signin, click }) => (click && SIGNIN_CLICK[signin]) || SIGNIN[signin];
 
 // O que a One Door aprendeu, ou não, quando alguém confirmou que entrou.
 const TAUGHT = {
@@ -318,9 +325,9 @@ const NEWS = {
   refused: 'The site turned a request of the page away. If it does not go on, the site may be blocking the internet address that this system goes out from.',
 };
 function news(id, happened = []) {
-  const { login, signin } = happened.findLast((entry) => entry.login) || {};
+  const { login, signin, click } = happened.findLast((entry) => entry.login) || {};
   if (login === 'entered') return NEWS.entered;
-  if (login) return [SIGNIN[signin], NEWS.lost(id)].filter(Boolean).join(' ');
+  if (login) return [signinHint({ signin, click }), NEWS.lost(id)].filter(Boolean).join(' ');
   return happened.some((entry) => entry.refused) ? NEWS.refused : '';
 }
 
@@ -342,12 +349,15 @@ function plainText(reply, field, note) {
 }
 
 // O que se sabe do login em uma abertura, e o próximo passo de quem a opera. fresh: ninguém entrou naquele sistema ainda.
-const extras = ({ mail, signin }) => ({ ...(mail ? { mail } : {}), ...(signin ? { signin } : {}) });
+const extras = ({ mail, signin, click }) => ({ ...(mail ? { mail } : {}), ...(signin ? { signin, ...(click ? { click: true } : {}) } : {}) });
 const outlook = (opening) => ({ verdict: opening.verdict, url: opening.url, ...(opening.dialog ? { dialog: opening.dialog } : {}), ...extras(opening) });
-function advice({ id, verdict, mail, signin, dialog }, fresh = false) {
+function advice({ id, verdict, mail, signin, click, dialog }, fresh = false) {
   if (dialog) return `The site is showing a dialog. Answer it with: onedoor dialog ${id} accept|dismiss`;
-  if (verdict === 'inside') return `Signed in${signin === 'entered' ? ' with the saved user and password' : ''}. Read the page with: onedoor snapshot ${id}`;
-  const how = SIGNIN[signin] ? `${SIGNIN[signin]} ` : '';
+  // Com só o clique guardado, quem lembra o usuário e a senha é o site.
+  const entered = signin !== 'entered' ? '' : click ? ' by the sign-in button of the site, which remembers the user and the password' : ' with the saved user and password';
+  if (verdict === 'inside') return `Signed in${entered}. Read the page with: onedoor snapshot ${id}`;
+  const said = signinHint({ signin, click });
+  const how = said ? `${said} ` : '';
   if (verdict === 'outside') return tell(mail, `${how}The site asks for a login. Sign in if you can and then run: onedoor up ${id}. If not, run: onedoor close ${id}`);
   if (fresh) {
     return `Nobody has signed in here yet. Look at the page (onedoor snapshot ${id}). If it asks for a login, sign in only if the person asked you to. If not, run: onedoor close ${id} and ask the person to sign in on the page. When it is signed in, or needs no login, run: onedoor up ${id}`;
@@ -500,7 +510,7 @@ const COMMANDS = {
         const error = opening.result === 'login_required' ? 'login_required' : 'not_opened';
         const { exit, reason, status } = opening;
         const reply = refusal({ error, result: opening.result, system: opening.name, ...(reason ? { exit, reason, status } : {}), ...extras(opening), notes });
-        const hint = tell(opening.mail, [SIGNIN[opening.signin], reason && `${EXIT[reason]} ${STAY}`, reply.body.hint].filter(Boolean).join(' '));
+        const hint = tell(opening.mail, [signinHint(opening), reason && `${EXIT[reason]} ${STAY}`, reply.body.hint].filter(Boolean).join(' '));
         if (hint) reply.body.hint = hint;
         return reply;
       }
@@ -519,7 +529,7 @@ const COMMANDS = {
       // Com a senha guardada, a One Door entra antes de responder, e isso leva o tempo do site.
       const reply = await post(`/api/openings/${id}/down`, { reason: values.reason, keep: !!values.keep }, { timeout: 200000 });
       return answer(reply, (body) => {
-        const hint = body.verdict === 'inside' ? advice({ id, ...body }) : tell(body.mail, SIGNIN[body.signin]);
+        const hint = body.verdict === 'inside' ? advice({ id, ...body }) : tell(body.mail, signinHint(body));
         return hint ? { ...body, hint } : body;
       });
     },

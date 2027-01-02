@@ -125,15 +125,20 @@ function createLogins({ store, secrets, log = () => {} }) {
       return { ...data, before };
     },
     // Como a tentativa terminou. Se a senha nem chegou a ser apresentada, nada foi gasto nem provado: fica como estava antes.
-    // Em dúvida, o log diz que tipo de tela veio depois, sem nada do site: é o que explica a dúvida a quem for olhar.
-    finish(id, { result, typed, after }, before) {
+    // Em dúvida, o log diz que tipo de tela veio depois, sem nada do site: é o que explica a dúvida a quem for olhar. Ali,
+    // "another address" é um que o uso não tinha pedido. Diz também quando a entrada foi reconhecida pela volta a uma página
+    // que o uso tinha pedido ("back").
+    finish(id, { result, typed, after, back }, before) {
       if (!typed) store.pauseLogin(id, before);
       else if (result === 'entered') store.usedLogin(id);
       else store.pauseLogin(id, result);
+      const other = (seen) => (seen.asked ? 'an address the use had asked for' : 'another address') + (seen.like ? ', like a sign-in screen' : '');
       const next = after
-        ? ` (then came ${after.same ? 'the same address' : 'another address'}, ${Number(after.fields) || 0} kind(s) of field, ` +
+        ? ` (then came ${after.same ? 'the same address' : other(after)}, ${Number(after.fields) || 0} kind(s) of field, ` +
           `${after.hides ? 'one that hides the text' : 'none that hides the text'}${after.busy ? ', the site still answering' : ''}${after.late ? ', after the whole wait' : ''})`
-        : '';
+        : back && result === 'entered'
+          ? ' (the site went back to a page the use had asked for)'
+          : '';
       log(`saved login of ${nameFor(id)}: ${result}${typed ? '' : ', nothing typed'}${next}`);
     },
     // O login foi confirmado, e o que entrou foi a senha guardada: ela está certa. Se alguém digitou outra no meio, não dá
@@ -142,13 +147,14 @@ function createLogins({ store, secrets, log = () => {} }) {
       const login = store.login(id);
       if (login && login.paused !== RETYPED) store.usedLogin(id);
     },
-    // O sistema abriu já dentro. Se a última entrada tinha ficado em dúvida e ninguém digitou uma senha desde então, foi a
-    // guardada que o site aceitou: a entrada automática volta sozinha.
+    // O sistema abriu já dentro, foi usado e chegou ao fim da abertura sem pedir login. Se a última entrada tinha ficado em
+    // dúvida e ninguém digitou uma senha desde então, foi a guardada que o site aceitou: a entrada automática volta sozinha.
+    // Abrir dentro não basta: há sites que mostram a tela de dentro com a sessão vencida e só pedem o login no primeiro clique.
     settled(id) {
       const login = store.login(id);
       if (!login || !login.sealed || login.paused !== 'unsure') return false;
       store.usedLogin(id);
-      log(`saved login of ${nameFor(id)}: the system opened signed in, so the site had taken it`);
+      log(`saved login of ${nameFor(id)}: the system opened signed in, was used and stayed in, so the site had taken it`);
       return true;
     },
     // Alguém digitou uma senha pela tela enquanto a guardada estava em dúvida. Já não dá para saber qual das duas o site

@@ -13,7 +13,7 @@ Este arquivo serve a quem vê a tela. Outros seis rodam dentro deste mesmo proce
 | `steady` | | Devolve a leitura da tela depois que os pedidos de rede do site terminam, por no máximo 8 s |
 | `capture` | | Devolve a leitura da tela de agora. Com um aviso do site aberto, recusa com `dialog_open` |
 | `recorded` | `before` | Como alguém entrou desde a última pergunta: `login` com `steps`, com `refused` ou `null`. `before` são as telas de login que a fila conhece, cada uma como uma lista de rótulos: é nelas que um clique no botão de entrar vale |
-| `signin` | `steps`, `values`, `outside`, `inside`, `home` | Uma tentativa de entrar com o que está guardado. Devolve `result`, `typed`, a leitura da tela em que parou (`shot`) e, em dúvida, que tipo de tela veio depois (`after`), sem nada do site |
+| `signin` | `steps`, `values`, `outside`, `inside`, `home`, `asked` | Uma tentativa de entrar com o que está guardado. `asked` diz desde quando a abertura estava dentro e em que endereço, ou não vem. Devolve `result`, `typed`, a leitura da tela em que parou (`shot`), `back` quando a entrada foi reconhecida pela volta a uma página que o uso tinha pedido e, em dúvida, que tipo de tela veio depois (`after`), sem nada do site |
 | `screen` | `on`, `fresh` | Liga ou desliga os quadros. Com `fresh`, manda também uma foto da tela |
 | `nav` | `action`: `back`, `forward`, `reload` ou `home` | Navegação. `home` volta ao endereço do cadastro |
 | `tab` | `index`, `close` | Passa para uma aba ou a fecha |
@@ -110,6 +110,8 @@ A medida inclui as barras de carregamento à vista (`progress`, `role="progressb
 Com um aviso do site aberto, a página não responde a nada, nem à medida. `settle` devolve na hora uma leitura vazia, com `blocked`, e quem está usando responde o aviso primeiro.
 
 `steady` serve para um site que mostra a tela de login enquanto retoma a sessão. Ele conta os pedidos em andamento que mudam a tela (documento, programa, `fetch` e `XMLHttpRequest`) e espera 1,5 s sem nenhum.
+
+**Os endereços que o uso pediu.** O processo anota cada endereço de página que o site pediu ou mostrou, em qualquer quadro, com a hora da última vez: os pedidos de navegação e as trocas de endereço sem pedido, como as de um site de uma página só. Guarda só o endereço sem a parte que muda, como o `where` de [session.js](./session.md), em minúsculas, até 300 deles, e só na memória deste processo. Nada vai para o log nem para o banco. Serve à [tentativa de entrar](./signin.md), para saber para onde o site pode voltar depois da senha. A hora de uma leitura da tela (`at`) é a do começo dela, antes de o endereço ser lido: uma troca de endereço no meio da leitura conta como posterior a ela.
 
 ## Regras que não são óbvias
 

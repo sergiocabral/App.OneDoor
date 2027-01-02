@@ -10,6 +10,8 @@
 // refused e refused-first são envios que o site recusou (com e sem código),
 // file avisa que o site pediu um arquivo, ask deixa o pedido de arquivo esperando e download baixa um arquivo
 // (download-fail falha, e download-slow leva 5 s).
+// A senha guardada "volta" é a de um site que, ao pedir login no meio do uso, devolve quem entra a uma página de dentro que tem
+// campo de senha e não se parece com as telas guardadas.
 // A navegação "fault" falha como o sistema operacional falharia. Os comandos de quem opera sem ver a tela
 // (snapshot, click, fill...) ficam registrados e devolvem respostas fixas.
 const fs = require('node:fs');
@@ -31,6 +33,7 @@ let half = false; // alguém começou a entrar e o site ainda não terminou
 let passing = false; // página de passagem, antes da tela de login
 let account = false; // página de dentro que também tem campo de senha
 let stuck = false; // o botão de entrar do site deixou de bastar: ele esqueceu o usuário e a senha
+let returned = false; // depois de entrar no meio do uso, o site voltou para uma lista que tem campo de senha
 const files = new Map(); // o que o site baixou, para apagar a pedido
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082', 'hex');
 const emit = (event, data = {}) => process.connected && process.send({ event, ...data }, () => {});
@@ -54,6 +57,7 @@ function shot() {
   if (half) return plain('/sync', 'sincronizando', ['title:sincronizando suas conversas', 'button:cancelar']);
   if (passing) return plain('/saiu', 'ate logo', ['title:sua sessao terminou', 'link:pagina inicial']);
   if (account && inside) return plain('/conta', 'conta', ['title:trocar a senha', 'field:password senha atual', 'field:password nova senha', 'button:salvar'], true);
+  if (returned && inside) return plain('/lista', 'lista', ['title:alunos', 'field:text nome', 'field:password lembrada', 'button:filtrar', 'link:alunos'], true);
   const where = kind === 'same' || !inside ? base + '/login' : base + '/home';
   const out = ['field:email e-mail', 'field:password senha', 'button:entrar', 'link:esqueci minha senha', 'title:acesse sua conta'];
   const home = ['button:sair', 'link:alunos', 'link:financeiro', 'title:painel', 'button:novo cadastro', 'field:search buscar'];
@@ -103,7 +107,7 @@ function typed(text) {
 const remember = () => /^(keeps|greets|late|passes)$/.test(kind) && fs.writeFileSync(memory(), JSON.stringify({ inside, stuck }));
 // O site derruba o login no meio do uso e leva a página para a tela de entrada.
 function fall() {
-  inside = coded = account = false;
+  inside = coded = account = returned = false;
   emit('moved');
 }
 // Entrar com senha: o observador de verdade também lê a tela em que ela foi digitada.
@@ -185,19 +189,26 @@ const commands = {
     return { login };
   },
   // A senha guardada escolhe como a tentativa termina. Sem campo nenhum, o passo é só o clique no botão do site: ele entra,
-  // a não ser que o site tenha esquecido o usuário e a senha.
-  async signin({ steps, values, home }) {
-    record({ signin: values, steps: steps.length, home: !!home });
+  // a não ser que o site tenha esquecido o usuário e a senha. "asked" só vem quando a abertura já esteve dentro: desde quando,
+  // e em que endereço.
+  async signin({ steps, values, home, asked }) {
+    record({ signin: values, steps: steps.length, home: !!home, ...(asked ? { asked: [asked.since > 0, asked.where] } : {}) });
     const password = Object.values(values).at(-1) || '';
     await sleep(password.startsWith('demora') ? 1500 : 60);
-    if (!steps.some((step) => step.do === 'fill') && stuck) return { result: 'changed', typed: true, shot: shot() };
+    // "stuck" também pode dizer como o clique termina: recusado, ou com uma tela desconhecida em seguida.
+    if (!steps.some((step) => step.do === 'fill') && stuck) {
+      const result = stuck === true ? 'changed' : stuck;
+      return { result, typed: true, shot: shot(), ...(result === 'unsure' ? { after: { same: true, fields: 0, hides: false, busy: false, late: false } } : {}) };
+    }
     if (password === 'muda') return { result: 'changed', typed: false };
     if (password === 'errada') return { result: 'refused', typed: true, shot: shot() };
     if (password === 'codigo') return (coded = true), { result: 'unsure', typed: true, shot: shot(), after: { same: false, fields: 1, hides: false, busy: false, late: false } };
     inside = true;
+    // A volta só é reconhecida com os endereços que o uso tinha pedido.
+    returned = password === 'volta' && !!asked;
     remember();
     page();
-    return { result: 'entered', typed: password !== 'sessao', shot: shot() };
+    return { result: 'entered', typed: password !== 'sessao', shot: shot(), ...(returned ? { back: true } : {}) };
   },
   screen({ on }) {
     clearInterval(casting);
