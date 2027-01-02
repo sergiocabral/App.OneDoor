@@ -46,7 +46,7 @@ A senha guardada é apresentada uma vez por queda. Se não resolver, a entrada a
 
 A pausa sai quando alguém guarda outros valores, clica em **Tentar na próxima abertura**, entra com a ajuda da senha guardada (o código depois dela, por exemplo) ou pede uma tentativa que dá certo. Um pedido feito por alguém passa por cima da pausa.
 
-**A dúvida sai sozinha, com prova.** Se o sistema abre já dentro e ninguém digitou uma senha desde a dúvida, foi a guardada que o site aceitou: `settled` tira a pausa `unsure`. Se alguém digitou uma senha pela tela nesse meio-tempo, já não dá para saber qual das duas o site aceitou: `retyped` troca a pausa, e ela só sai com uma pessoa. A senha recusada também só volta com uma pessoa.
+**A dúvida sai sozinha, com prova.** Se o sistema abre já dentro, é usado e chega ao fim da abertura sem pedir login, e ninguém digitou uma senha desde a dúvida, foi a guardada que o site aceitou: `settled` tira a pausa `unsure`. Quem decide que houve essa prova é a [fila](./queue.md), no fim da abertura. Abrir dentro não basta: há sites que mostram a tela de dentro com a sessão vencida. Se alguém digitou uma senha pela tela nesse meio-tempo, já não dá para saber qual das duas o site aceitou: `retyped` troca a pausa, e ela só sai com uma pessoa. A senha recusada também só volta com uma pessoa.
 
 ## Funções
 
@@ -60,7 +60,7 @@ A pausa sai quando alguém guarda outros valores, clica em **Tentar na próxima 
 | `ready(id, pedido)` | Pode tentar agora? |
 | `begin(id)`, `finish(id, fim, antes)` | Abre os valores para uma tentativa e registra como ela terminou |
 | `proved(id)` | O login foi confirmado e o que entrou foi a senha guardada. Não vale para a pausa `retyped` |
-| `settled(id)` | O sistema abriu já dentro: a dúvida sobre a senha guardada acabou |
+| `settled(id)` | O sistema abriu já dentro, foi usado e ficou dentro: a dúvida sobre a senha guardada acabou |
 | `retyped(id)` | Alguém digitou uma senha pela tela enquanto a guardada estava em dúvida |
 
 ## O que `learn` faz com o que já estava guardado
@@ -84,5 +84,5 @@ A pausa sai quando alguém guarda outros valores, clica em **Tentar na próxima 
 - **A pausa é escrita antes da tentativa.** Se a máquina cair no meio, fica a marca `interrupted`, que não aparece em `view`. A abertura seguinte tenta mais uma vez. Se ela também for interrompida, vira `stopped`.
 - **Sem senha apresentada, nada muda.** Um campo que não apareceu não gasta a tentativa nem prova nada.
 - **Mudar os passos não tira a pausa.** Ver outra tela de entrada não prova que a senha está certa.
-- **O log diz só o resultado,** como `saved login of Escola: refused`. Nenhum valor. Em dúvida, ele diz também que tipo de tela veio depois, sem nada do site: se o endereço é o mesmo, quantos tipos de campo há e se algum esconde o texto. É o que explica a dúvida a quem for olhar.
+- **O log diz só o resultado,** como `saved login of Escola: refused`. Nenhum valor. Em dúvida, ele diz também que tipo de tela veio depois, sem nada do site: se o endereço é o mesmo, se é um que o uso já tinha pedido (`an address the use had asked for`) ou outro (`another address`), se a tela parece uma de login, quantos tipos de campo há e se algum esconde o texto. É o que explica a dúvida a quem for olhar. Quando a entrada foi reconhecida pela volta a uma página pedida, o log diz isso. Nenhum endereço é escrito.
 - **Uma versão anterior lê o que esta guarda.** A pausa `retyped` é um texto como os outros, e uma versão que não a conhece a mostra como pausa comum. Os passos que só têm o clique terminam em um passo chamado `press`, que ela não conhece: a tentativa dela não aperta nada, termina em dúvida sem apresentar a senha, e a tela fica com quem abriu. Ao atualizar de novo, esses passos voltam a valer.

@@ -1925,6 +1925,83 @@ test('a site that drops the login when the page reloads: signed in again for an 
   }
 });
 
+test('a system in two parts asks for the login in the middle of the use and goes back to the page asked for', async () => {
+  sites.reset();
+  const server = await boot();
+  const view = await watch(server);
+  const logins = () => sites.reports.filter((r) => r.site === 'casca').length;
+  const list = async (ai, heard = (answer) => answer) => {
+    heard(await ai.act('click', { ref: ref(await ai.snap(), /link "Alunos"/) }));
+    let seen = '';
+    await until(async () => /button "Filtrar"/.test((seen = heard(await ai.act('snapshot')).snapshot)), 60000, 'the old list in its frame');
+    return seen;
+  };
+  try {
+    const system = await server.add({ name: 'Escola', url: sites.url('/casca/') });
+    const { id } = await open(server, system);
+    assert.equal((await ready(server, id)).note.code, 'sign_in');
+    signIn(view, USER, PASSWORD);
+    await address(server, (url) => url.endsWith('/casca/'), 'the first page');
+    assert.deepEqual(await teach(server, system, id, [USER, PASSWORD]), ['Usuário', 'Senha']);
+    await close(server, id);
+
+    // Com a sessão da parte antiga viva, a lista abre no quadro e nada cai: o campo de senha dela não é um pedido de login.
+    const alive = await operate(server, system);
+    assert.deepEqual([(await alive.ready()).verdict, logins()], ['inside', 1]);
+    await list(alive);
+    await sleep(3500);
+    assert.deepEqual([logins(), (await alive.act('read')).happened], [1, undefined]);
+    await alive.close();
+    assert.deepEqual([(await server.system('Escola')).state, (await loginOf(server, 'Escola')).paused], ['connected', null]);
+
+    // A sessão da parte antiga vence. A casca continua parecendo a de dentro, e o pedido de login só vem com a lista. A One
+    // Door entra, o site volta para a página pedida e ela reconhece a entrada, mesmo com o campo de senha que a lista tem.
+    sites.forget('antigo');
+    const ai = await operate(server, system);
+    assert.deepEqual([(await ai.ready()).verdict, logins()], ['inside', 1]);
+    const news = [];
+    await list(ai, (answer) => (news.push(...(answer.happened || [])), answer));
+    const back = await ai.seen();
+    assert.deepEqual([news, logins(), back.verdict, back.signin], [[{ login: 'entered' }], 2, 'inside', 'entered']);
+    assert.match(back.url, /\/casca\/cadastros\/alunos$/);
+    assert.match(server.logs(), /saved login of Escola: entered \(the site went back to a page the use had asked for\)/);
+    // A última olhada vê essa mesma tela e não marca o sistema como sem login.
+    await ai.close();
+    assert.deepEqual([(await server.system('Escola')).state, (await loginOf(server, 'Escola')).paused], ['connected', null]);
+
+    // O site manda quem entrou para outra lista, que o uso não tinha pedido. Esse endereço só apareceu depois da senha e não
+    // prova nada: a dúvida fica, o log diz por quê, e uma pessoa decide.
+    sites.account.astray = true;
+    sites.forget('antigo');
+    const lost = await operate(server, system);
+    await lost.ready();
+    await lost.act('click', { ref: ref(await lost.snap(), /link "Alunos"/) });
+    const doubt = await until(async () => ((await lost.seen()).signin === 'unsure' ? lost.seen() : null), 60000, 'the doubt');
+    assert.deepEqual([doubt.verdict, logins(), (await loginOf(server, 'Escola')).paused], ['unsure', 3, 'unsure']);
+    assert.match(doubt.url, /\/casca\/cadastros\/turmas$/);
+    assert.match(server.logs(), /saved login of Escola: unsure \(then came another address, \d kind\(s\) of field, one that hides the text\)/);
+    await lost.close();
+    sites.account.astray = false;
+    ok(await server.web('POST', `/api/systems/${system.id}/login/resume`, {}));
+
+    // Com a senha trocada no site, a volta não acontece: a recusa continua sendo uma recusa, e a senha sai uma vez só.
+    sites.account.password = 'outra senha';
+    sites.forget('antigo');
+    const late = await operate(server, system);
+    await late.ready();
+    await late.act('click', { ref: ref(await late.snap(), /link "Alunos"/) });
+    const refused = await until(async () => ((await late.seen()).signin === 'refused' ? late.seen() : null), 60000, 'the refusal');
+    await sleep(3000);
+    assert.deepEqual([refused.verdict, logins(), (await loginOf(server, 'Escola')).paused], ['outside', 4, 'refused']);
+    await late.close();
+    assert.ok(!server.logs().includes('Sénha 1') && !server.logs().includes('/casca/'), 'nothing of the site reaches the log');
+    await noBrowser(server);
+  } finally {
+    view.close();
+    await server.stop();
+  }
+});
+
 test('a site that is still loading, a bar that never moves and the page on the way out of a session', async () => {
   sites.reset();
   const server = await boot({ ONEDOOR_SETTLE_SECONDS: '40' });

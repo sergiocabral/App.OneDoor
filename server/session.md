@@ -2,7 +2,7 @@
 
 A One Door não conhece nenhum site. Para saber se um login caiu, ela guarda exemplos de duas telas de cada sistema: a de fora, que pede login, e a de dentro. A cada abertura, compara a tela atual com as guardadas e responde `inside`, `outside` ou `unsure`. Na dúvida, diz que está em dúvida.
 
-Este arquivo não tem estado. O [processo da abertura](./driver.md) usa `collect` e `shape` para ler a tela. A [fila](./queue.md) usa `judge`, `alike` e `remember` para comparar e guardar. As telas ficam no [banco](./store.md), nos campos `outside` e `inside` de cada sistema.
+Este arquivo não tem estado. O [processo da abertura](./driver.md) usa `collect` e `shape` para ler a tela. A [fila](./queue.md) usa `judge`, `alike` e `remember` para comparar e guardar, e a [tentativa de entrar](./signin.md) usa `within`. As telas ficam no [banco](./store.md), nos campos `outside` e `inside` de cada sistema.
 
 ## O que é lido da página (`collect`)
 
@@ -39,6 +39,8 @@ A rota depois de `#/` entra em `where` porque muitos sistemas feitos em uma pág
 
 `alike(a, b)` mede a semelhança entre duas leituras: rótulos em comum divididos pelo total de rótulos das duas, de 0 a 1.
 
+`within(a, b)` mede quanto da primeira está na segunda: a parte dos rótulos de `a` que `b` também tem. Serve para achar uma tela de login dentro de uma página maior, em que `alike` daria pouco.
+
 `judge(agora, telasDeFora, telasDeDentro)` soma pontos para "fora" e para "dentro", comparando a tela atual com cada par de telas guardadas, e fica com o par que mais separa os dois lados.
 
 | Sinal | Pontos |
@@ -67,6 +69,7 @@ Cada lado guarda até três exemplos, o mais novo primeiro. Um exemplo novo subs
 - **Uma página de dentro diferente continua sendo "dentro".** O menu e os botões do sistema se repetem de página em página, e metade dos rótulos exclusivos da tela de dentro basta.
 - **Site igual por dentro e por fora fica em dúvida.** Sem rótulos exclusivos, endereço diferente ou campo de senha, nenhum lado soma pontos. A fila então pergunta à pessoa em vez de adivinhar.
 - **O campo de senha vale mesmo em uma tela que não é a guardada.** Há sites que pedem o usuário em uma tela e a senha em outra, e que depois lembram o usuário e abrem direto na segunda.
+- **Uma página de dentro com campo de senha fica em dúvida.** Uma lista com o campo que o site põe ali só para o navegador não oferecer a senha guardada soma pontos para os dois lados. Pela tela não dá para saber. Quando isso acontece logo depois de a One Door entrar no meio do uso, quem decide é o endereço que o uso tinha pedido, na [tentativa](./signin.md).
 - **Com um aviso do site na frente, a resposta é `unsure`.** A leitura chega marcada com `blocked`, só com o endereço, e ele sozinho não prova nada.
 - **O par que mais separa vale.** Um exemplo antigo e ruim não atrapalha um exemplo novo e bom.
 - **Mesmo endereço por dentro e por fora não é problema.** A diferença pode estar só nos rótulos, como em um site que troca o QR pela lista de conversas sem mudar de endereço.

@@ -296,6 +296,45 @@ const SAIDA = (inside) =>
          ${inside === null ? 'draw();' : "fetch('/saida/limpar', { method: 'POST' }).then(draw);"}`,
   );
 
+// Sistema de duas partes: uma casca em um endereço, que sempre parece a de dentro, e as páginas antigas em outro endereço do
+// mesmo site, dentro de um quadro. A sessão da parte antiga vence sozinha. Aí o quadro avisa a casca, que leva a página
+// inteira à tela de login, e quem entra volta para a página que tinha pedido. A lista antiga tem um campo de senha minúsculo,
+// posto ali só para o navegador não oferecer a senha guardada.
+const CASCA = (old) =>
+  html(
+    'Escola',
+    '<div id="app"></div>',
+    `const to = (path) => { history.pushState(null, '', path); draw(); };
+     const menu = '<nav><a href="/casca/">Início</a><a href="/casca/cadastros/alunos">Alunos</a><a href="/casca/cadastros/turmas">Turmas</a></nav>'
+       + '<button>Novo cadastro</button><input aria-label="Pesquisar" placeholder="Pesquisar">';
+     const draw = () => {
+       const list = { '/casca/cadastros/alunos': 'alunos', '/casca/cadastros/turmas': 'turmas' }[location.pathname];
+       app.innerHTML = menu + (list ? '<iframe title="Lista" src="${old}/antigo/' + list + '?embedded=1" style="width:900px;height:320px;border:0"></iframe>' : '<h1>Bem-vinda</h1><p>3 avisos novos</p>');
+       for (const link of app.querySelectorAll('nav a')) link.onclick = (e) => { e.preventDefault(); to(link.getAttribute('href')); };
+     };
+     addEventListener('message', (e) => { if (e.origin === '${old}' && e.data === 'entrar') location.href = '${old}/antigo/entrar?de=' + encodeURIComponent(location.pathname); });
+     addEventListener('popstate', draw);
+     draw();`,
+  );
+const ANTIGO = {
+  entrar: (back, wrong) =>
+    html(
+      'Escola',
+      `<h1>Entrar na escola</h1>${wrong ? '<p role="alert">Usuário ou senha inválidos.</p>' : ''}<form method="post" action="/antigo/entrar?de=${encodeURIComponent(back)}">
+       <input id="txtLogin" name="txtLogin" aria-label="Usuário" autofocus><input id="txtSenha" name="txtSenha" type="password" aria-label="Senha">
+       <input id="btnok" type="submit" value="Entrar"></form><a href="/antigo/ajuda">Esqueci minha senha</a>`,
+    ),
+  lista: (name) =>
+    html(
+      name,
+      `<h1>${name}</h1><form><input name="nome" aria-label="Nome ou matrícula">
+       <input type="password" name="lembrada" style="width:8px;height:6px;padding:0;border:0;display:inline-block">
+       <select name="situacao" aria-label="Situação"><option>(Selecione)</option><option>Ativo</option></select>
+       <input type="submit" value="Filtrar"></form><table><tr><th>Nome</th><th>Situação</th></tr></table>`,
+    ),
+  fora: html('Escola', '<p>Sessão expirada.</p>', `if (parent !== self) parent.postMessage('entrar', '*'); else location.replace('/antigo/entrar');`),
+};
+
 // Envios que o site recusa de jeitos diferentes, e outros que não são recusa.
 const RECUSA = (port, gate) =>
   html(
@@ -407,11 +446,12 @@ const ICONES = html(
 function startSites() {
   const reports = [];
   const hits = [];
-  const generation = { senha: 1, sessao: 1, qr: 1, codigo: 1, lento: 1, porta: 1, clinica: 1, carrega: 1, saida: 1 };
-  const account = { ...ACCOUNT, busy: false, bare: false, kept: null };
+  const generation = { senha: 1, sessao: 1, qr: 1, codigo: 1, lento: 1, porta: 1, clinica: 1, carrega: 1, saida: 1, casca: 1, antigo: 1 };
+  const account = { ...ACCOUNT, busy: false, bare: false, kept: null, astray: false };
   let scanned = false;
   let broken = true;
   let gate = 0; // porta de um endereço do mesmo site que recusa tudo, até a consulta que o navegador faz antes de enviar
+  let annex = 0; // porta do endereço em que ficam as páginas antigas do sistema de duas partes
   const valid = (req, name) => new RegExp(`(^|; )${name}=ok${generation[name]}(;|$)`).test(req.headers.cookie || '');
   const body = (req) =>
     new Promise((resolve) => {
@@ -741,10 +781,48 @@ function startSites() {
       return page(html('Grande', `<h1>Relatório grande</h1><table>${rows}</table>`));
     }
 
+    // A casca do sistema de duas partes. Sem a sessão dela, a tela de login fica no outro endereço.
+    if (path.startsWith('/casca/')) {
+      const old = `http://127.0.0.1:${annex}`;
+      return valid(req, 'casca') ? page(CASCA(old)) : go(`${old}/antigo/entrar?de=${encodeURIComponent(path)}`);
+    }
+
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('not found');
   });
   const port = () => server.address().port;
+  // As páginas antigas do sistema de duas partes: a tela de login, que confere o usuário e a senha e volta para a página
+  // pedida, e as listas, que só abrem com a sessão desta parte.
+  const old = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://site');
+    const path = url.pathname;
+    hits.push(`${req.method} ${path}`);
+    const page = (text) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(text);
+    };
+    const go = (to, headers = {}) => {
+      res.writeHead(303, { location: to, ...headers });
+      res.end();
+    };
+    const asked = url.searchParams.get('de') || '';
+    const back = asked.startsWith('/casca/') ? asked : '/casca/';
+    if (path === '/antigo/entrar' && req.method === 'POST') {
+      const form = new URLSearchParams(await body(req));
+      const [user, password] = [form.get('txtLogin'), form.get('txtSenha')];
+      reports.push({ site: 'casca', user, password });
+      await sleep(300);
+      if (user !== account.user || password !== account.password) return go('/antigo/entrar?erro=1&de=' + encodeURIComponent(back));
+      const cookies = ['casca', 'antigo'].map((name) => `${name}=ok${generation[name]}; Path=/${name}; Max-Age=86400`);
+      // "astray": o site manda quem entrou para outra lista, que ninguém tinha pedido.
+      return go(`http://127.0.0.1:${port()}${account.astray ? '/casca/cadastros/turmas' : back}`, { 'set-cookie': cookies });
+    }
+    if (path === '/antigo/entrar') return page(ANTIGO.entrar(back, url.searchParams.has('erro')));
+    const list = { '/antigo/alunos': 'Alunos', '/antigo/turmas': 'Turmas' }[path];
+    if (list) return page(valid(req, 'antigo') ? ANTIGO.lista(list) : ANTIGO.fora);
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('not found');
+  });
   const wall = http.createServer((req, res) => {
     hits.push(`${req.method} recusado`);
     res.writeHead(403, { 'content-type': 'text/html' });
@@ -752,6 +830,7 @@ function startSites() {
   });
   return new Promise((resolve) => {
     wall.listen(0, '127.0.0.1', () => (gate = wall.address().port));
+    old.listen(0, '127.0.0.1', () => (annex = old.address().port));
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
       resolve({
@@ -760,11 +839,12 @@ function startSites() {
         reports,
         hits,
         gate: () => gate,
+        annex: () => annex,
         scan: () => (scanned = true),
         account,
         // Cada teste começa sem os relatos do anterior.
         reset() {
-          Object.assign(account, ACCOUNT, { busy: false, bare: false, kept: null });
+          Object.assign(account, ACCOUNT, { busy: false, bare: false, kept: null, astray: false });
           reports.length = 0;
           hits.length = 0;
           broken = true;
@@ -779,6 +859,8 @@ function startSites() {
         close: () => {
           wall.closeAllConnections();
           wall.close();
+          old.closeAllConnections();
+          old.close();
           return new Promise((done) => (server.closeAllConnections(), server.close(done)));
         },
       });

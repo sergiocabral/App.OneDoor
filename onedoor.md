@@ -180,6 +180,7 @@ Só um sistema fica aberto por vez na máquina, e pessoas usam a mesma fila. Por
 | `dialog` | Só quando o site abriu com um aviso na frente. É preciso responder antes de qualquer outra coisa |
 | `notes` | As anotações do sistema, cada uma com `id` e `text`. Vêm também quando o sistema não abre |
 | `signin` | Só quando o site pediu login e a One Door tem como entrar sozinha: como ela se saiu |
+| `click` | `true`, junto de `signin`, quando o que a One Door faz para entrar ali é só clicar no botão do site, que lembra o usuário e a senha. Nada foi digitado |
 | `mail` | Só quando o login caiu: o que houve com o aviso |
 | `hint` | O próximo passo, em uma frase |
 
@@ -207,7 +208,7 @@ Um valor por linha, na ordem de `fields`. Uma linha vazia mantém o que estava g
 
 Os campos só são conhecidos depois que alguém entra uma vez, pela página ou por este comando: a One Door vê quais campos e botões foram usados, nunca o que foi digitado. `can: false` diz que ela ainda não viu, ou que não dá para repetir (`why`: `code` para um site que pede código ou conferência junto com a senha, `keypad` para um teclado desenhado na tela).
 
-**Um site que já lembra o usuário e a senha** traz os dois preenchidos e só espera o clique no botão de entrar. Depois que alguém entra assim, `onedoor login 3` responde `click: true`, com `fields` vazio: não há valor para guardar. `onedoor login 3 --stdin`, sem linha nenhuma, aceita que a One Door clique nesse botão sozinha, e `--forget` desfaz.
+**Um site que já lembra o usuário e a senha** traz os dois preenchidos e só espera o clique no botão de entrar. Depois que alguém entra assim, `onedoor login 3` responde `click: true`, com `fields` vazio: não há valor para guardar. `onedoor login 3 --stdin`, sem linha nenhuma, aceita que a One Door clique nesse botão sozinha, e `--forget` desfaz. Nesses sistemas, `click: true` acompanha `signin` nas respostas, e a dica fala do botão do site, e não de usuário e senha.
 
 | `signin` | O que houve | O que fazer |
 | --- | --- | --- |
@@ -225,7 +226,7 @@ Em `onedoor login SISTEMA`, `paused` diz por que a One Door parou de entrar sozi
 | `paused` | O que houve | Como volta |
 | --- | --- | --- |
 | `refused` | O site não aceitou o que foi apresentado | Alguém guarda outra senha, ou pede mais uma tentativa |
-| `unsure` | Depois da senha veio uma tela desconhecida, e não se sabe se o site aceitou | Sozinha, quando o sistema abrir já dentro sem ninguém ter digitado senha nele. Ou com `--resume` |
+| `unsure` | Depois da senha veio uma tela desconhecida, e não se sabe se o site aceitou | Sozinha, quando o sistema abrir já dentro, for usado e fechar ainda dentro, sem ninguém ter digitado senha nele. Ou com `--resume` |
 | `retyped` | A entrada estava em dúvida, e alguém digitou uma senha pela tela. Não dá mais para saber qual das duas o site aceitou | Uma pessoa decide: `--resume` se a senha é a mesma, ou guarda a nova |
 | `changed` | A tela de entrada mudou, e o que está guardado não serve mais para ela | Alguém guarda o usuário e a senha de novo |
 | `stopped` | A entrada foi interrompida duas vezes seguidas | `--resume` |
@@ -293,12 +294,12 @@ Trocar o endereço não apaga o login guardado. Quando ele cair de verdade, o si
 
 ### Quando o login cai no meio do trabalho
 
-Alguns sites esquecem o login quando a página recarrega. A One Door percebe e, com a senha guardada, entra de novo antes de responder. A resposta do comando conta o que houve em `happened`, com a orientação em `hint`:
+Alguns sites esquecem o login quando a página recarrega, e outros deixam vencer a sessão de uma parte do sistema. A One Door percebe e, com a senha guardada, entra de novo antes de responder. Se o site voltar para a página que o uso tinha pedido, ela reconhece a entrada mesmo que essa página não se pareça com as telas de dentro guardadas ou tenha um campo de senha. A resposta do comando conta o que houve em `happened`, com a orientação em `hint`:
 
 | Em `happened` | O que fazer |
 | --- | --- |
 | `{ "login": "entered" }` | Ler a página de novo: ela recarregou, e as referências antigas não valem. Confira em `url` onde o site voltou: uns voltam à página em que estavam, outros à tela inicial |
-| `{ "login": "lost" }` | Olhar a tela. Se ela pede login, `onedoor down`. `signin`, se vier, diz como a senha guardada se saiu |
+| `{ "login": "lost" }` | Olhar a tela. Se ela pede login, `onedoor down`. `signin`, se vier, diz como a senha guardada se saiu, e `click: true`, que a entrada ali é só o botão do site |
 
 Se isso acontece depois de `goto` ou `reload`, o site não aceita recarregar: vá pelos menus dele, e anote. São até três entradas dessas a cada 10 minutos. Uma IA que sai do sistema de propósito também é levada de volta para dentro.
 

@@ -25,6 +25,8 @@ const PATIENCE = 60000;
 const PASSING = new Set(['saved', 'saved_asks', 'already_in', 'back_in', 'signed_alone', 'learned_alone']);
 // Como a entrada com a senha guardada termina quando ela não serve para a tela que o site mostra.
 const UNFIT = ['changed', 'paused', 'secret'];
+// Os comandos com que alguém usa o site, e não só olha para ele.
+const USES = new Set(['click', 'fill', 'select', 'press', 'goto', 'upload', 'nav']);
 // Falhas de quem ainda está abrindo que têm um nome próprio. As outras são "start_failed".
 const NAMED = new Set(['not_found', 'exit_down']);
 // Aviso de login caído que não saiu por escolha ou por falta de configuração, e não por defeito.
@@ -72,6 +74,11 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       asked: false, // o site pediu um arquivo e ainda espera
       uploads: 0,
       handled: false, // alguém já clicou ou digitou nesta abertura
+      acted: false, // ou agiu no site por um comando
+      began: false, // a abertura começou dentro, sem ninguém ter mexido, e o login não caiu desde então
+      insideAt: 0, // desde quando a abertura está dentro, pela última leitura que disse isso
+      insideWhere: '', // e em que endereço
+      back: null, // a tela para a qual o site voltou depois de a One Door entrar no meio do uso
       movedAt: 0, // última mudança de página ainda não conferida
       following: null, // conferência em andamento
       falls: [], // quando o login caiu no meio do uso
@@ -128,12 +135,17 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       asked: o.asked,
       mail: o.mail,
       signin: o.signin,
+      ...how(o),
       learned: o.learned && logins.offers(o.system),
       closesIn: o.warned && o.state === 'open' ? Math.max(0, Math.ceil(left / 1000)) : null,
       position: o.state === 'queued' ? waiting.indexOf(o) + 1 : null,
       result: o.result,
     };
   }
+
+  // Como foi a entrada com o que está guardado. "click": o que está guardado é só o clique no botão do site, que lembra o
+  // usuário e a senha.
+  const how = (o) => (o.signin ? { signin: o.signin, ...(logins.view(o.system).click ? { click: true } : {}) } : {});
 
   const find = (id) => (current && current.id === Number(id) ? current : waiting.find((w) => w.id === Number(id))) || null;
 
@@ -340,9 +352,10 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       }
     }
     // Quem foi mais rápido que esta leitura já entrou, e o que se viu desse login também vale. Sem ninguém ter mexido, o
-    // sistema abriu já dentro: uma senha guardada que tinha ficado em dúvida foi aceita pelo site.
+    // sistema abriu já dentro. Isso ainda não prova que o site aceitou uma senha guardada que tinha ficado em dúvida: há
+    // sites que mostram a tela de dentro com a sessão vencida. A prova é a abertura ser usada e chegar ao fim assim.
     if (o.verdict === 'inside') {
-      if (!o.handled) logins.settled(o.system);
+      o.began = !o.handled;
       await proven(o);
     }
     // Quem já está digitando na tela de login não é interrompido.
@@ -366,6 +379,19 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     o.rereading = false;
   }
 
+  // O que uma tela é: a de dentro, a de fora, ou não se sabe. A tela para a qual o site voltou depois de a One Door entrar
+  // no meio do uso é de dentro até o fim da abertura, mesmo que tenha um campo que esconde o texto. Nada dela fica guardado.
+  function look(o, system, shot) {
+    if (o.back && shot.where === o.back.where && session.alike(shot, o.back) >= 0.5) return 'inside';
+    return session.judge(shot, system.outside, system.inside).verdict;
+  }
+  // Uma leitura disse que a abertura está dentro: daqui em diante, o que o uso pedir ao site é pedido de dentro.
+  function within(o, shot) {
+    o.verdict = 'inside';
+    o.insideAt = (shot && shot.at) || now();
+    o.insideWhere = (shot && shot.where) || '';
+  }
+
   // Compara a tela com as guardadas e ajusta o estado do sistema e o aviso de quem está vendo.
   function read(o, shot) {
     const system = store.system(o.system);
@@ -375,12 +401,14 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       say(o, 'load_failed', shot.failed);
       return changed();
     }
-    const found = session.judge(shot, system.outside, system.inside);
-    o.verdict = found.verdict;
-    if (found.verdict === 'inside') {
+    const found = look(o, system, shot);
+    o.verdict = found;
+    if (found === 'inside') {
+      within(o, shot);
       if (system.state !== 'connected') store.setState(system.id, 'connected');
       say(o, null);
-    } else if (found.verdict === 'outside') {
+    } else if (found === 'outside') {
+      o.began = false;
       if (system.state === 'connected') store.setState(system.id, 'login');
       say(o, system.state === 'new' ? 'sign_in' : 'login_lost');
     } else if (system.state === 'new') say(o, 'sign_in');
@@ -403,12 +431,17 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     o.state = 'signing';
     say(o, null);
     changed();
+    // Desde quando a abertura estava dentro, e onde: o que o uso pediu ao site nesse tempo diz para onde ele pode voltar
+    // depois de entrar. Uma abertura que não chegou a estar dentro não tem isso.
+    const used = o.insideAt ? { since: o.insideAt, where: o.insideWhere } : null;
+    o.insideAt = 0;
+    o.insideWhere = '';
     let end = { result: 'secret', typed: false };
     const login = await logins.begin(system.id);
     if (login && !o.ending) {
       const { steps, values, before } = login;
       try {
-        end = await o.driver.call('signin', { steps, values, outside: system.outside, inside: system.inside, home }, limits.signMs);
+        end = await o.driver.call('signin', { steps, values, outside: system.outside, inside: system.inside, home, asked: used }, limits.signMs);
       } catch (error) {
         // O navegador fechou no meio. A marca de tentativa interrompida, escrita antes, continua valendo.
         if (o.ending || error.code === 'driver_gone') return;
@@ -424,6 +457,8 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     o.signin = end.result;
     o.typed = !!end.typed;
     o.doubt = end.result === 'unsure' && end.typed;
+    // O site voltou para uma página que o uso tinha pedido: ela é de dentro, mesmo sem se parecer com as telas guardadas.
+    o.back = end.result === 'entered' && end.back && end.shot ? end.shot : null;
     if (end.shot) read(o, end.shot);
     if (end.result === 'entered') {
       // Daqui em diante, uma senha digitada nesta abertura é outra coisa, como trocar a própria senha.
@@ -444,6 +479,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     if (!logins.view(o.system).saved) throw new Refusal('login_not_saved');
     touch(o);
     o.fresh = true;
+    o.began = false;
     enter(o, { asked: true, home: true }).catch((error) => {
       log(`opening ${o.id} failed while signing in: ${why(error)}`);
       if (o.state === 'signing') o.state = 'open';
@@ -570,7 +606,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       system.outside.some(
         (old) => session.alike(old, shot) >= 0.4 || (old.where === shot.where && !system.inside.some((one) => one.where === old.where)),
       );
-    const verdict = (shot) => (shot.failed ? 'unsure' : session.judge(shot, system.outside, system.inside).verdict);
+    const verdict = (shot) => (shot.failed ? 'unsure' : look(o, system, shot));
     const fell = (shot) => verdict(shot) === 'outside' && known(shot);
     const shot = await o.driver.call('capture', {}, 5000);
     if (!moving(o) || o.movedAt !== moved) return;
@@ -592,6 +628,8 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     log(`opening ${o.id} (${o.name}): the login fell during the use`);
     if (system.state === 'connected') store.setState(system.id, 'login');
     o.verdict = 'outside';
+    o.began = false;
+    o.back = null;
     o.before = shot;
     o.atLogin = true;
     o.fresh = true;
@@ -613,7 +651,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       if (o.verdict === 'inside' && !o.ending) await o.driver.call('steady', {}, 15000).catch(() => {});
       if (o.ending) return;
     }
-    report(o, o.verdict === 'inside' ? { login: 'entered' } : { login: 'lost', ...(o.signin ? { signin: o.signin } : {}) });
+    report(o, o.verdict === 'inside' ? { login: 'entered' } : { login: 'lost', ...how(o) });
   }
 
   // Um pedido de IA espera a conferência terminar, para não ler a tela de login nem agir sobre ela.
@@ -640,16 +678,18 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
   async function down(id, { reason, keep } = {}) {
     await calm(id);
     const o = need(id);
-    const how = () => (o.signin ? { signin: o.signin } : {});
     // A One Door percebeu a mesma queda e já entrou de novo. A tela de agora é a de dentro, e não um exemplo de "fora".
     if (o.verdict === 'inside' && o.news.some((entry) => entry.login === 'entered')) {
       o.news = o.news.filter((entry) => !entry.login);
       touch(o);
-      return { mail: null, closed: false, verdict: 'inside', ...how() };
+      return { mail: null, closed: false, verdict: 'inside', ...how(o) };
     }
     o.news = o.news.filter((entry) => !entry.login);
     const system = store.system(o.system);
     touch(o);
+    // Quem olhou a tela diz que ela pede login: o que a One Door concluiu sozinha nesta abertura não vale mais.
+    o.began = false;
+    o.back = null;
     try {
       const shot = await o.driver.call('capture', {}, 8000);
       if (!shot.failed) store.saveScreens(system.id, { outside: session.remember(system.outside, shot) });
@@ -666,18 +706,18 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       o.typed = false;
       await enter(o, { home: true });
       if (o.ending) throw new Refusal('opening_closed');
-      if (o.verdict === 'inside') return { mail: null, closed: false, verdict: 'inside', ...how() };
+      if (o.verdict === 'inside') return { mail: null, closed: false, verdict: 'inside', ...how(o) };
     }
     o.verdict = 'outside';
     say(o, 'login_lost');
     // A tela aberta por uma pessoa é dela: ela vê o login caído, e a abertura não é fechada nem vira e-mail.
     if (o.actor !== 'ai') {
       changed();
-      return { mail: null, closed: false, ...how() };
+      return { mail: null, closed: false, ...how(o) };
     }
     o.keep = !!keep;
     await fallen(o, reason);
-    return { mail: o.mail, closed: !o.keep, ...how() };
+    return { mail: o.mail, closed: !o.keep, ...how(o) };
   }
 
   // "Já entrei": fecha, abre de novo e pergunta se o login ficou guardado.
@@ -690,7 +730,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
     await recall(o);
     if (session.judge(shot, system.outside, system.inside).verdict === 'inside') {
       store.setState(system.id, 'connected');
-      o.verdict = 'inside';
+      within(o, shot);
       say(o, system.asks ? 'saved_asks' : 'already_in');
       await proven(o);
       return view(o);
@@ -704,7 +744,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       }
       store.saveScreens(system.id, { inside: session.remember(system.inside, shot), outside: addAll(system.outside, entrances(o, shot)) });
       store.setState(system.id, 'connected');
-      o.verdict = 'inside';
+      within(o, shot);
       say(o, 'saved_asks');
       await proven(o);
       return view(o);
@@ -761,7 +801,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
         ...(o.retest ? { asks: false } : {}),
       });
       store.setState(system.id, 'connected');
-      o.verdict = 'inside';
+      within(o, shot);
       say(o, 'saved');
       await proven(o);
     } else {
@@ -834,16 +874,19 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
           try {
             const shot = await o.driver.call('capture', {}, 4000);
             const system = store.system(o.system);
-            const found = system && !shot.failed ? session.judge(shot, system.outside, system.inside).verdict : null;
+            const found = system && !shot.failed ? look(o, system, shot) : null;
             if (found === 'inside' && system.state !== 'connected') store.setState(system.id, 'connected');
             if (found === 'inside') await proven(o);
             if (found === 'outside' && system.state === 'connected') store.setState(system.id, 'login');
+            // A abertura começou dentro, alguém a usou, o login não caiu e a tela do fim não é a de login: o site tinha mesmo
+            // aceitado a senha guardada que ficou em dúvida.
+            if (found && found !== 'outside' && o.began && (o.handled || o.acted)) logins.settled(o.system);
           } catch {}
         }
         used = await o.driver.stop();
       }
       store.ended(o.id, result, used.peakMb);
-      recent.set(o.id, { mail: o.mail, signin: o.signin, ...o.lost });
+      recent.set(o.id, { mail: o.mail, signin: o.signin, ...how(o), ...o.lost });
       if (recent.size > 50) recent.delete(recent.keys().next().value);
       const files = keeping(o);
       const erased = await erase(tempOf(o.id));
@@ -902,7 +945,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
         const still = o.note && ['login_lost', 'login_maybe'].includes(o.note.code);
         if (!o.ending && still && session.judge(shot, system.outside, system.inside).verdict === 'inside') {
           store.setState(system.id, 'connected');
-          o.verdict = 'inside';
+          within(o, shot);
           o.news = o.news.filter((entry) => !entry.login);
           say(o, 'back_in');
           await proven(o);
@@ -1001,6 +1044,7 @@ function createQueue({ store, logins, dataDir, launch, limits, notify = () => Pr
       if (ai) await calm(id);
       const o = need(id);
       touch(o);
+      if (USES.has(cmd)) o.acted = true;
       const since = now();
       const files = cmd === 'upload' ? { files: (Array.isArray(args.files) ? args.files : []).map((token) => uploaded(o, token)) } : {};
       const result = await o.driver.call(cmd, { ...args, ...files }, ms);

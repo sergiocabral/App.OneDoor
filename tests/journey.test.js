@@ -1140,7 +1140,7 @@ test('the page tells why the One Door stopped signing in alone on a system, and 
     await chip('Não entra sozinha').waitFor();
     assert.equal(await row(page, 'Clínica').locator('.chip').count(), 1);
     await button(row(page, 'Clínica'), 'Configurar').click();
-    await window.getByText('Sem saber se ele aceitou, parei de entrar sozinha. Se o sistema abrir já dentro da próxima vez, volto sozinha.').waitFor();
+    await window.getByText('Sem saber se ele aceitou, parei de entrar sozinha. Volto sozinha quando o sistema abrir já dentro, for usado e continuar dentro até fechar.').waitFor();
     assert.deepEqual(await window.locator('.zone', { hasText: 'Entrar sozinha' }).getByRole('button').allTextContents(), ['Apagar a senha', 'Tentar na próxima abertura', 'Trocar a senha']);
     await tidy(page);
     await button(window, 'Cancelar').click();

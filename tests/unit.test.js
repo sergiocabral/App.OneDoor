@@ -234,6 +234,20 @@ test('session stays in doubt when it cannot know', () => {
   assert.equal(session.judge(shot('https://a.test/home', HOME), login, []).verdict, 'unsure');
 });
 
+test('session says how much of one screen is inside another, and cannot tell a list that carries a password field', () => {
+  const login = shot('https://a.test/login', LOGIN, true);
+  // A tela de login inteira dentro de uma página maior, metade dela em outra, e nada em uma terceira.
+  assert.equal(session.within(login, shot('https://a.test/portal', [...LOGIN, 'title:Portal', 'link:Ajuda', 'link:Contato', 'button:Continuar'], true)), 1);
+  assert.equal(session.within(shot('https://a.test/meia', LOGIN.slice(0, 2)), shot('https://a.test/outra', [LOGIN[0], 'title:Outra'])), 0.5);
+  assert.equal(session.within(login, shot('https://a.test/home', HOME)), 0);
+  assert.equal(session.within(shot('https://a.test/vazia', []), login), 0);
+  // Uma lista de dentro com o campo de senha que o site põe ali só para o navegador não oferecer a guardada. O menu está lá
+  // e o campo também: pela tela não dá para saber. Em quem entra no meio do uso, quem decide é o endereço que o uso pediu.
+  const list = shot('https://a.test/alunos', [...HOME.slice(0, 4), 'field:text Nome', 'field:password lembrada', 'button:Filtrar'], true);
+  assert.equal(session.judge(list, [login], [shot('https://a.test/home', HOME)]).verdict, 'unsure');
+  assert.equal(session.within(login, list), 0);
+});
+
 test('session does not conclude anything while the site shows a dialog', () => {
   const outside = [shot('https://a.test/qr', ['title:Leia o QR', 'button:Atualizar', 'link:Ajuda'])];
   const inside = [shot('https://a.test/home', HOME)];
@@ -1038,10 +1052,12 @@ test('logins take the click that got somebody in only over steps that just faile
   assert.deepEqual((await logins.begin(id)).values, { f1: 'ana', f2: 'sénha-guardada' });
   logins.finish(id, { result: 'refused', typed: true }, null);
 
-  // A dúvida sai quando o sistema abre já dentro. A recusa não, nem a dúvida em que alguém digitou outra senha.
+  // A dúvida sai quando a fila diz que o sistema abriu dentro, foi usado e ficou dentro. A recusa não, nem a dúvida em que
+  // alguém digitou outra senha.
   assert.equal(logins.settled(id), false);
   store.pauseLogin(id, 'unsure');
   assert.deepEqual([logins.settled(id), logins.view(id).paused, logins.view(id).usedAt > 0], [true, null, true]);
+  assert.equal(logs.at(-1), 'saved login of Ponto: the system opened signed in, was used and stayed in, so the site had taken it');
   assert.deepEqual([logins.retyped(id), logins.view(id).paused], [false, null], 'with no doubt, a typed password changes nothing');
   store.pauseLogin(id, 'unsure');
   assert.deepEqual([logins.retyped(id), logins.view(id).paused, logins.settled(id)], [true, 'retyped', false]);
@@ -1052,6 +1068,18 @@ test('logins take the click that got somebody in only over steps that just faile
   // O log de uma dúvida diz que tela veio depois, sem nada do site.
   logins.finish(id, { result: 'unsure', typed: true, after: { same: true, fields: 2, hides: true, busy: true, late: true } }, (await logins.begin(id)).before);
   assert.equal(logs.at(-1), 'saved login of Ponto: unsure (then came the same address, 2 kind(s) of field, one that hides the text, the site still answering, after the whole wait)');
+  // Em outro endereço, diz se o uso já o tinha pedido e se a tela parece uma de login. E diz quando a entrada foi reconhecida
+  // pela volta a uma página pedida.
+  const before = async () => (await logins.begin(id)).before;
+  store.pauseLogin(id, null);
+  logins.finish(id, { result: 'unsure', typed: true, after: { same: false, asked: false, like: false, fields: 4, hides: true } }, await before());
+  assert.equal(logs.at(-1), 'saved login of Ponto: unsure (then came another address, 4 kind(s) of field, one that hides the text)');
+  store.pauseLogin(id, null);
+  logins.finish(id, { result: 'unsure', typed: true, after: { same: false, asked: true, like: true, fields: 2, hides: true } }, await before());
+  assert.equal(logs.at(-1), 'saved login of Ponto: unsure (then came an address the use had asked for, like a sign-in screen, 2 kind(s) of field, one that hides the text)');
+  store.pauseLogin(id, null);
+  logins.finish(id, { result: 'entered', typed: true, back: true }, await before());
+  assert.deepEqual([logs.at(-1), logins.view(id).paused], ['saved login of Ponto: entered (the site went back to a page the use had asked for)', null]);
   assert.ok(!/guardada/.test(logs.join('\n')));
   store.close();
   fs.rmSync(dir, { recursive: true });

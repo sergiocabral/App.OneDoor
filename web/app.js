@@ -127,7 +127,7 @@ const PAUSED = {
   refused: 'O site não aceitou o usuário e a senha guardados, e parei de tentar. Se a senha mudou, troque aqui.',
   changed: 'A tela de entrada do site mudou, e parei de tentar. Informe de novo o usuário e a senha.',
   unsure:
-    'Usei o usuário e a senha guardados, e o site mostrou uma tela que não conheço, como um pedido de código. Sem saber se ele aceitou, parei de entrar sozinha. Se o sistema abrir já dentro da próxima vez, volto sozinha. Para voltar antes, clique em Tentar na próxima abertura.',
+    'Usei o usuário e a senha guardados, e o site mostrou uma tela que não conheço, como um pedido de código. Sem saber se ele aceitou, parei de entrar sozinha. Volto sozinha quando o sistema abrir já dentro, for usado e continuar dentro até fechar. Para voltar antes, clique em Tentar na próxima abertura.',
   retyped:
     'Uma entrada minha ficou em dúvida e, depois disso, alguém digitou a senha pela tela. Sem saber se a senha guardada ainda vale, parei de usá-la. Se ela continua a mesma, clique em Tentar na próxima abertura. Se mudou, troque aqui.',
   stopped: 'A entrada foi interrompida duas vezes seguidas, e parei de tentar. Para voltar, clique em Tentar na próxima abertura.',
@@ -135,7 +135,7 @@ const PAUSED = {
 };
 const PAUSED_CLICK = {
   unsure:
-    'Cliquei no botão de entrar do site, e ele mostrou uma tela que não conheço. Sem saber se entrou, parei de tentar. Se o sistema abrir já dentro da próxima vez, volto sozinha. Para voltar antes, clique em Tentar na próxima abertura.',
+    'Cliquei no botão de entrar do site, e ele mostrou uma tela que não conheço. Sem saber se entrou, parei de tentar. Volto sozinha quando o sistema abrir já dentro, for usado e continuar dentro até fechar. Para voltar antes, clique em Tentar na próxima abertura.',
   other: 'Cliquei no botão de entrar do site e não entrei, e parei de tentar. Abra o sistema, entre pela tela e clique em Já entrei: assim eu aprendo de novo. Ou clique em Tentar na próxima abertura.',
 };
 const CANNOT = {
